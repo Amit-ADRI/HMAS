@@ -11,7 +11,7 @@ const fs = require('fs');
 const archiver = require('archiver');
 const Team = require('../models/Team');
 const User = require('../models/User');
-const { notifyReportSubmitted, notifyReportReturned, notifyReportApproved } = require('../utils/notificationService');
+const { notifyReportSubmitted } = require('../utils/notificationService');
 const { logAction } = require('../utils/auditLogger');
 
 const teamLeadOwnsAudit = async (userId, auditId) => {
@@ -30,13 +30,13 @@ const downloadReportPdf = async (req, res) => {
   ]);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${audit.auditNumber.replace(/[^a-z0-9-_]/gi, '_')}.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Audit Report ${audit.auditNumber}`, Author: 'HMAS' } });
+  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Audit Report ${audit.auditNumber}`, Author: 'HAMS' } });
   doc.pipe(res);
   const pageWidth = doc.page.width - 96;
   const addHeader = () => {
     doc.rect(48, 42, pageWidth, 54).fill('#1e3a8a');
     doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(18).text('HOSPITAL AUDIT REPORT', 64, 57);
-    doc.font('Helvetica').fontSize(9).text('Hospital Audit Management System (HMAS)', 64, 79);
+    doc.font('Helvetica').fontSize(9).text('Hospital Audit Management System (HAMS)', 64, 79);
     doc.fillColor('#334155').font('Helvetica-Bold').fontSize(10).text(audit.auditNumber, 400, 62, { width: 130, align: 'right' });
     doc.y = 116;
   };
@@ -70,10 +70,10 @@ const downloadReportPdf = async (req, res) => {
   findings.forEach((finding, index) => { needSpace(66); const color = finding.severity === 'Critical' ? '#b91c1c' : finding.severity === 'High' ? '#c2410c' : '#1d4ed8'; doc.roundedRect(48, doc.y, 499, 54, 4).fill('#f8fafc'); doc.fillColor(color).font('Helvetica-Bold').fontSize(9).text(`${index + 1}. ${finding.severity} — ${finding.category}`, 60, doc.y + 10); doc.fillColor('#0f172a').font('Helvetica').fontSize(9).text(finding.observation || '-', 60, doc.y + 23, { width: 470, height: 15 }); if (finding.recommendation) doc.fillColor('#475569').fontSize(8).text(`Recommendation: ${finding.recommendation}`, 60, doc.y + 37, { width: 470 }); doc.y += 60; });
   section(`Evidence Register (${evidence.length})`);
   if (!evidence.length) doc.fillColor('#64748b').font('Helvetica').fontSize(10).text('No evidence files were uploaded.');
-  evidence.forEach((item, index) => { needSpace(190); doc.fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(10).text(`${index + 1}. ${item.originalName || 'Evidence file'}`); doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`${item.fileType || 'file'}  •  ${item.uploadedAt ? new Date(item.uploadedAt).toLocaleString('en-IN') : '-'}${item.description ? `  •  ${item.description}` : ''}`); const imagePath = item.storageKey ? path.join(__dirname, '../../..', item.storageKey) : null; if (imagePath && /^image\/(jpeg|png)$/i.test(item.fileType || '') && fs.existsSync(imagePath)) { try { doc.moveDown(0.5); doc.image(imagePath, { fit: [360, 145], align: 'center' }); doc.moveDown(0.5); } catch { doc.fillColor('#64748b').fontSize(8).text('Image preview could not be embedded; file remains available in HMAS.'); } } else { doc.moveDown(0.5); doc.fillColor('#64748b').fontSize(8).text('Preview unavailable for this file type. Download the file from the Evidence section in HMAS.'); doc.moveDown(0.5); } });
+  evidence.forEach((item, index) => { needSpace(190); doc.fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(10).text(`${index + 1}. ${item.originalName || 'Evidence file'}`); doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`${item.fileType || 'file'}  •  ${item.uploadedAt ? new Date(item.uploadedAt).toLocaleString('en-IN') : '-'}${item.description ? `  •  ${item.description}` : ''}`); const imagePath = item.storageKey ? path.join(__dirname, '../../..', item.storageKey) : null; if (imagePath && /^image\/(jpeg|png)$/i.test(item.fileType || '') && fs.existsSync(imagePath)) { try { doc.moveDown(0.5); doc.image(imagePath, { fit: [360, 145], align: 'center' }); doc.moveDown(0.5); } catch { doc.fillColor('#64748b').fontSize(8).text('Image preview could not be embedded; file remains available in HAMS.'); } } else { doc.moveDown(0.5); doc.fillColor('#64748b').fontSize(8).text('Preview unavailable for this file type. Download the file from the Evidence section in HAMS.'); doc.moveDown(0.5); } });
   */
   const range = doc.bufferedPageRange();
-  for (let index = 0; index < range.count; index += 1) { doc.switchToPage(index); doc.fillColor('#64748b').font('Helvetica').fontSize(8).text(`HMAS • ${audit.auditNumber} • Page ${index + 1} of ${range.count}`, 48, 800, { width: pageWidth, align: 'center' }); }
+  for (let index = 0; index < range.count; index += 1) { doc.switchToPage(index); doc.fillColor('#64748b').font('Helvetica').fontSize(8).text(`HAMS • ${audit.auditNumber} • Page ${index + 1} of ${range.count}`, 48, 800, { width: pageWidth, align: 'center' }); }
   doc.end();
 };
 
@@ -107,9 +107,7 @@ const getReport = async (req, res) => {
 
   const report = await AuditReport.findOne({ audit: auditId })
     .populate('versions.submittedBy', 'name email role')
-    .populate('versions.reviewedBy', 'name email role')
-    .populate('approvedBy', 'name email')
-    .populate('closedBy', 'name email');
+    .populate('submittedBy', 'name email');
 
   return res.status(200).json({ success: true, audit, report: report || null });
 };
@@ -190,9 +188,11 @@ const completeAudit = async (req, res) => {
 };
 
 // POST /api/v1/reports/:auditId/submit  (team lead)
+// Submission is FINAL. There is no review, approval, return or reopen step:
+// once submitted, the audit and its report are locked.
 const submitReport = async (req, res) => {
   const { auditId } = req.params;
-  const { remarks } = req.body;
+  const remarks = typeof req.body?.remarks === 'string' ? req.body.remarks.trim() : '';
 
   const audit = await Audit.findById(auditId).populate('hospital');
   if (!audit) {
@@ -202,62 +202,67 @@ const submitReport = async (req, res) => {
     return res.status(403).json({ success: false, message: 'Not authorized for this audit.' });
   }
 
-  const SUBMITTABLE_STATUSES = ['COMPLETED', 'RETURNED'];
-  if (!SUBMITTABLE_STATUSES.includes(audit.status)) {
-    return res.status(400).json({
-      success: false,
-      message: `Audit must be COMPLETED or RETURNED to submit report. Current: ${audit.status}`,
-    });
+  if (audit.status === 'SUBMITTED') {
+    return res.status(409).json({ success: false, message: 'This report has already been submitted and is final.' });
+  }
+  if (audit.status !== 'COMPLETED') {
+    return res.status(400).json({ success: false, message: `Complete the audit before submitting the report. Current status: ${audit.status}` });
   }
 
-  let report = await AuditReport.findOne({ audit: auditId });
+  const report = await AuditReport.findOne({ audit: auditId });
   if (!report) {
     return res.status(404).json({ success: false, message: 'Report not found. Mark audit as complete first.' });
   }
 
-  // Create new version if resubmitting
-  const newVersion = report.currentVersion + (audit.status === 'RETURNED' ? 1 : 0);
-
-  if (audit.status === 'RETURNED') {
-    const findings = await Finding.find({ audit: auditId });
-    const auditResponse = await AuditResponse.findOne({ audit: auditId });
-
-    report.versions.push({
-      version: newVersion,
-      submittedBy: req.user._id,
-      submittedAt: new Date(),
-      status: 'SUBMITTED',
-      reportData: {
-        auditNumber: audit.auditNumber,
-        hospital: audit.hospital,
-        findingCount: findings.length,
-        checklistComplete: auditResponse?.isComplete || false,
-        remarks,
-        submittedAt: new Date(),
-      },
-    });
-    report.currentVersion = newVersion;
-  } else {
-    report.versions[report.currentVersion - 1].status = 'SUBMITTED';
-    report.versions[report.currentVersion - 1].submittedBy = req.user._id;
-    report.versions[report.currentVersion - 1].submittedAt = new Date();
+  const submittedAt = new Date();
+  const version = report.versions[report.currentVersion - 1];
+  if (version) {
+    version.status = 'SUBMITTED';
+    version.submittedBy = req.user._id;
+    version.submittedAt = submittedAt;
+    if (remarks) version.remarks = remarks;
+    // Freeze the latest assessment into the submitted snapshot.
+    version.reportData = {
+      ...(version.reportData || {}),
+      assessment: { isSuspicious: audit.isSuspicious, remarks: audit.suspicionRemarks },
+      uploadedFile: report.uploadedFile?.originalName ? { originalName: report.uploadedFile.originalName, size: report.uploadedFile.size } : null,
+      submittedAt,
+    };
+    report.markModified('versions');
   }
-
   report.currentStatus = 'SUBMITTED';
+  report.submittedBy = req.user._id;
+  report.submittedAt = submittedAt;
   await report.save();
 
   audit.status = 'SUBMITTED';
-  audit.statusHistory.push({ status: 'SUBMITTED', changedBy: req.user._id, changedAt: new Date() });
+  audit.statusHistory.push({ status: 'SUBMITTED', changedBy: req.user._id, changedAt: submittedAt });
   audit.activityTimeline.push({
     action: 'REPORT_SUBMITTED',
     performedBy: req.user._id,
     performedByRole: req.user.role,
-    timestamp: new Date(),
-    details: { version: report.currentVersion, remarks },
+    timestamp: submittedAt,
+    details: { final: true, isSuspicious: audit.isSuspicious, ...(remarks ? { remarks } : {}) },
   });
   await audit.save();
 
-  // Notify all admins
+  await require('../models/Hospital').findByIdAndUpdate(audit.hospital._id, {
+    lastAuditDate: submittedAt,
+    lastAuditResult: audit.isSuspicious ? 'Suspicious' : 'Genuine',
+    nextAuditDue: new Date(submittedAt.getTime() + 365 * 24 * 60 * 60 * 1000),
+  });
+
+  await logAction({
+    userId: req.user._id,
+    userRole: req.user.role,
+    action: 'REPORT_SUBMITTED',
+    entity: 'AuditReport',
+    entityId: report._id,
+    newValue: { auditNumber: audit.auditNumber, isSuspicious: audit.isSuspicious },
+    req,
+  });
+
+  // Inform admins (information only; no action is required from them).
   const admins = await User.find({ role: 'ADMIN', isActive: true }).select('_id');
   await Promise.all(
     admins.map((admin) =>
@@ -265,188 +270,7 @@ const submitReport = async (req, res) => {
     )
   );
 
-  return res.status(200).json({ success: true, message: 'Report submitted for review.', report });
-};
-
-// POST /api/v1/reports/:auditId/return  (admin)
-const returnReport = async (req, res) => {
-  const { auditId } = req.params;
-  const { comments } = req.body;
-
-  if (!comments || comments.trim().length < 10) {
-    return res.status(400).json({ success: false, message: 'Review comments (min 10 chars) are required.' });
-  }
-
-  const audit = await Audit.findById(auditId).populate('hospital');
-  if (!audit) {
-    return res.status(404).json({ success: false, message: 'Audit not found.' });
-  }
-
-  if (audit.status !== 'SUBMITTED') {
-    return res.status(400).json({ success: false, message: 'Audit must be SUBMITTED to return.' });
-  }
-
-  const report = await AuditReport.findOne({ audit: auditId });
-  if (!report) {
-    return res.status(404).json({ success: false, message: 'Report not found.' });
-  }
-
-  const currentVersionDoc = report.versions[report.currentVersion - 1];
-  currentVersionDoc.status = 'RETURNED';
-  currentVersionDoc.reviewComments = comments;
-  currentVersionDoc.reviewedBy = req.user._id;
-  currentVersionDoc.reviewedAt = new Date();
-  report.currentStatus = 'RETURNED';
-  await report.save();
-
-  audit.status = 'RETURNED';
-  audit.statusHistory.push({ status: 'RETURNED', changedBy: req.user._id, changedAt: new Date() });
-  audit.activityTimeline.push({
-    action: 'REPORT_RETURNED',
-    performedBy: req.user._id,
-    performedByRole: req.user.role,
-    timestamp: new Date(),
-    details: { comments, version: report.currentVersion },
-  });
-  await audit.save();
-
-  // Notify team lead
-  const assignment = await Assignment.findOne({ audit: auditId, status: 'ACCEPTED' }).populate('team');
-  if (assignment && assignment.team && assignment.team.teamLead) {
-    await notifyReportReturned(
-      assignment.team.teamLead,
-      audit.auditNumber,
-      comments,
-      report._id
-    );
-  }
-
-  return res.status(200).json({ success: true, message: 'Report returned with comments.', report });
-};
-
-// POST /api/v1/reports/:auditId/approve  (admin)
-const approveReport = async (req, res) => {
-  const { auditId } = req.params;
-
-  const audit = await Audit.findById(auditId).populate('hospital');
-  if (!audit) {
-    return res.status(404).json({ success: false, message: 'Audit not found.' });
-  }
-
-  if (audit.status !== 'SUBMITTED') {
-    return res.status(400).json({ success: false, message: 'Audit must be SUBMITTED to approve.' });
-  }
-
-  const report = await AuditReport.findOne({ audit: auditId });
-  if (!report) {
-    return res.status(404).json({ success: false, message: 'Report not found.' });
-  }
-
-  const currentVersionDoc = report.versions[report.currentVersion - 1];
-  currentVersionDoc.status = 'APPROVED';
-  currentVersionDoc.reviewedBy = req.user._id;
-  currentVersionDoc.reviewedAt = new Date();
-
-  report.currentStatus = 'APPROVED';
-  report.approvedBy = req.user._id;
-  report.approvedAt = new Date();
-  report.closedBy = req.user._id;
-  report.closedAt = new Date();
-  await report.save();
-
-  audit.status = 'CLOSED';
-  audit.statusHistory.push(
-    { status: 'APPROVED', changedBy: req.user._id, changedAt: new Date() },
-    { status: 'CLOSED', changedBy: req.user._id, changedAt: new Date() }
-  );
-  audit.activityTimeline.push({
-    action: 'REPORT_APPROVED',
-    performedBy: req.user._id,
-    performedByRole: req.user.role,
-    timestamp: new Date(),
-    details: { version: report.currentVersion },
-  });
-  await audit.save();
-
-  // Update hospital last audit details
-  await require('../models/Hospital').findByIdAndUpdate(audit.hospital._id, {
-    lastAuditDate: new Date(),
-    lastAuditResult: 'Completed',
-    nextAuditDue: new Date(Date.now() + 365 * 24 * 60 * 60 * 1000), // 1 year from now
-  });
-
-  // Notify team lead
-  const assignment = await Assignment.findOne({ audit: auditId, status: 'ACCEPTED' }).populate('team');
-  if (assignment && assignment.team && assignment.team.teamLead) {
-    await notifyReportApproved(assignment.team.teamLead, audit.auditNumber, report._id);
-  }
-
-  await logAction({
-    userId: req.user._id,
-    userRole: req.user.role,
-    action: 'REPORT_APPROVED',
-    entity: 'AuditReport',
-    entityId: report._id,
-    newValue: { auditNumber: audit.auditNumber, version: report.currentVersion },
-    req,
-  });
-
-  return res.status(200).json({ success: true, message: 'Report approved. Audit closed.', report, audit });
-};
-
-// POST /api/v1/reports/:auditId/reopen  (admin)
-const reopenAudit = async (req, res) => {
-  const { auditId } = req.params;
-  const { reason } = req.body;
-
-  if (!reason || reason.trim().length < 10) {
-    return res.status(400).json({ success: false, message: 'A detailed reason (min 10 chars) is required to reopen.' });
-  }
-
-  const audit = await Audit.findById(auditId);
-  if (!audit) {
-    return res.status(404).json({ success: false, message: 'Audit not found.' });
-  }
-
-  const REOPENABLE_STATUSES = ['CLOSED', 'APPROVED'];
-  if (!REOPENABLE_STATUSES.includes(audit.status)) {
-    return res.status(400).json({ success: false, message: `Audit in '${audit.status}' cannot be reopened.` });
-  }
-
-  const oldStatus = audit.status;
-  audit.status = 'IN_PROGRESS';
-  audit.statusHistory.push({ status: 'IN_PROGRESS', changedBy: req.user._id, changedAt: new Date(), reason });
-  audit.activityTimeline.push({
-    action: 'AUDIT_REOPENED',
-    performedBy: req.user._id,
-    performedByRole: req.user.role,
-    timestamp: new Date(),
-    details: { reason, previousStatus: oldStatus },
-  });
-  await audit.save();
-
-  // Reset report status to DRAFT
-  const report = await AuditReport.findOne({ audit: auditId });
-  if (report) {
-    report.currentStatus = 'DRAFT';
-    report.closedBy = undefined;
-    report.closedAt = undefined;
-    await report.save();
-  }
-
-  await logAction({
-    userId: req.user._id,
-    userRole: req.user.role,
-    action: 'AUDIT_REOPENED',
-    entity: 'Audit',
-    entityId: audit._id,
-    oldValue: { status: oldStatus },
-    newValue: { status: 'IN_PROGRESS' },
-    reason,
-    req,
-  });
-
-  return res.status(200).json({ success: true, message: 'Audit reopened.', audit });
+  return res.status(200).json({ success: true, message: 'Report submitted. It is now final and locked.', report, audit });
 };
 
 // POST /api/v1/reports/:auditId/upload  (team lead)
@@ -479,9 +303,13 @@ const uploadReport = async (req, res) => {
   const audit = await Audit.findById(req.params.auditId);
   if (!audit) return res.status(404).json({ success: false, message: 'Audit not found.' });
 
-  const allowed = ['IN_PROGRESS', 'COMPLETED', 'RETURNED'];
+  if (!(await teamLeadOwnsAudit(req.user._id, audit._id))) {
+    return res.status(403).json({ success: false, message: 'Not authorized for this audit.' });
+  }
+  const allowed = ['IN_PROGRESS', 'COMPLETED'];
   if (!allowed.includes(audit.status)) {
-    return res.status(400).json({ success: false, message: `Cannot upload report in ${audit.status} status.` });
+    const message = audit.status === 'SUBMITTED' ? 'This report has been submitted and is final. The file can no longer be changed.' : `Cannot upload report in ${audit.status} status.`;
+    return res.status(400).json({ success: false, message });
   }
 
   let report = await AuditReport.findOne({ audit: audit._id });
@@ -538,9 +366,6 @@ module.exports = {
   downloadEvidencePackage,
   completeAudit,
   submitReport,
-  returnReport,
-  approveReport,
-  reopenAudit,
   reportUpload,
   uploadReport,
   downloadReportFile,

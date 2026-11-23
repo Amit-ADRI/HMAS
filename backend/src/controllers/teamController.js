@@ -4,7 +4,7 @@ const Audit = require('../models/Audit');
 const { generateTeamId } = require('../utils/generateId');
 const { logAction } = require('../utils/auditLogger');
 
-const activeAuditIds = () => Audit.find({ status: { $nin: ['APPROVED', 'CLOSED', 'CANCELLED'] } }).distinct('_id');
+const activeAuditIds = () => Audit.find({ status: { $nin: ['SUBMITTED', 'CANCELLED'] } }).distinct('_id');
 
 // GET /api/v1/teams
 const getTeams = async (req, res) => {
@@ -181,7 +181,7 @@ const deleteTeam = async (req, res) => {
   const team = await Team.findById(req.params.id);
   if (!team) return res.status(404).json({ success: false, message: 'Team not found.' });
   const assignments = await Assignment.find({ team: team._id, status: { $nin: ['REASSIGNED', 'CANCELLED'] } }).populate('audit', 'auditNumber status');
-  const activeAssignment = assignments.find((assignment) => assignment.audit && !['COMPLETED', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'CLOSED', 'CANCELLED'].includes(assignment.audit.status));
+  const activeAssignment = assignments.find((assignment) => assignment.audit && !['COMPLETED', 'SUBMITTED', 'CANCELLED'].includes(assignment.audit.status));
   if (activeAssignment) {
     return res.status(400).json({ success: false, message: `This team still has active audit ${activeAssignment.audit.auditNumber}. Reassign or complete it before deletion.` });
   }
@@ -232,13 +232,7 @@ const getTeamWorkload = async (req, res) => {
     Assignment.countDocuments({ team: id, status: 'REASSIGNMENT_REQUESTED' }),
   ]);
 
-  const Audit = require('../models/Audit');
-  const pendingReports = await Audit.countDocuments({
-    status: { $in: ['COMPLETED', 'RETURNED'] },
-    // Need to join with Assignment to filter by team - use aggregation
-  });
-
-  // Better aggregation for pending reports
+  // Completed audits whose report has not been submitted yet
   const pendingReportsAgg = await Assignment.aggregate([
     { $match: { team: team._id, status: 'ACCEPTED' } },
     {
@@ -250,7 +244,7 @@ const getTeamWorkload = async (req, res) => {
       },
     },
     { $unwind: '$auditDoc' },
-    { $match: { 'auditDoc.status': { $in: ['COMPLETED', 'RETURNED'] } } },
+    { $match: { 'auditDoc.status': 'COMPLETED' } },
     { $count: 'count' },
   ]);
 

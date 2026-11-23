@@ -11,6 +11,12 @@ const connectDB = async (retryCount = 0) => {
     });
     console.log(`MongoDB Connected: ${conn.connection.host}`);
 
+    try {
+      await require('../utils/migrateFinalSubmission').migrateFinalSubmission();
+    } catch (migrationError) {
+      console.error(`[migration] final-submission failed: ${migrationError.message}`);
+    }
+
     mongoose.connection.on('disconnected', () => {
       console.warn('MongoDB disconnected. Attempting to reconnect...');
     });

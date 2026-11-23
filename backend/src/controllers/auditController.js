@@ -84,13 +84,13 @@ const getAudits = async (req, res) => {
       Assignment.find({ audit: { $in: audits.map((audit) => audit._id) }, status: { $nin: ['REASSIGNED', 'CANCELLED'] } })
         .populate('team', 'teamId teamName')
         .select('audit team'),
-      AuditReport.find({ audit: { $in: audits.map((audit) => audit._id) } }).select('audit currentVersion currentStatus versions approvedAt closedAt'),
+      AuditReport.find({ audit: { $in: audits.map((audit) => audit._id) } }).select('audit currentVersion currentStatus submittedAt uploadedFile'),
     ]);
     assignmentByAudit = new Map(assignments.map((assignment) => [assignment.audit.toString(), assignment]));
     reportByAudit = new Map(reports.map((report) => [report.audit.toString(), report]));
   }
   if (req.user.role === 'TEAM_LEAD' && audits.length) {
-    const reports = await AuditReport.find({ audit: { $in: audits.map((audit) => audit._id) } }).select('audit currentVersion currentStatus versions');
+    const reports = await AuditReport.find({ audit: { $in: audits.map((audit) => audit._id) } }).select('audit currentVersion currentStatus submittedAt uploadedFile');
     reportByAudit = new Map(reports.map((report) => [report.audit.toString(), report]));
   }
 
@@ -118,7 +118,7 @@ const getAuditBatches = async (req, res) => {
     batch.hospitals.push({ auditId: audit._id, auditNumber: audit.auditNumber, hospital: audit.hospital, status: audit.status, team: assignment?.team || null });
     batch.statusCounts[audit.status] = (batch.statusCounts[audit.status] || 0) + 1;
     if (assignment) batch.assignedCount += 1;
-    if (['APPROVED', 'CLOSED'].includes(audit.status)) batch.completedCount += 1;
+    if (audit.status === 'SUBMITTED') batch.completedCount += 1;
   });
   return res.status(200).json({ success: true, batches: [...batches.values()] });
 };
@@ -150,7 +150,7 @@ const getAudit = async (req, res) => {
     Evidence.find({ audit: audit._id }).populate('uploadedBy', 'name email').sort({ uploadedAt: -1 }),
     AuditReport.findOne({ audit: audit._id })
       .populate('versions.submittedBy', 'name email')
-      .populate('versions.reviewedBy', 'name email'),
+      .populate('submittedBy', 'name email'),
     AuditResponse.findOne({ audit: audit._id }).populate('template'),
   ]);
 
@@ -183,21 +183,94 @@ const saveAuditAssessment = async (req, res) => {
 const downloadAuditOrderPdf = async (req, res) => {
   const audit = await Audit.findById(req.params.id).populate('hospital', 'facilityName facilityId district state address nodalOfficerName nodalOfficerNumber');
   if (!audit) return res.status(404).json({ success: false, message: 'Audit not found.' });
-  const assignment = await Assignment.findOne({ audit: audit._id, status: { $nin: ['REASSIGNED', 'CANCELLED'] } }).populate({ path: 'team', select: 'teamName teamLead', populate: { path: 'teamLead', select: 'name email' } });
+  const assignment = await Assignment.findOne({ audit: audit._id, status: { $nin: ['REASSIGNED', 'CANCELLED'] } })
+    .populate({ path: 'team', select: 'teamName teamLead', populate: { path: 'teamLead', select: 'name email' } })
+    .populate('assignedBy', 'name email')
+    .populate('acknowledgedBy', 'name email');
   if (req.user.role === 'TEAM_LEAD' && assignment?.status !== 'ACCEPTED') {
     return res.status(403).json({ success: false, message: 'Accept the assignment before downloading the audit order.' });
   }
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${audit.auditNumber.replace(/[^a-z0-9-_]/gi, '_')}-audit-order.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', margin: 54 }); doc.pipe(res);
-  doc.rect(54, 46, 487, 58).fill('#1e3a8a'); doc.fillColor('#fff').font('Helvetica-Bold').fontSize(18).text('AUDIT ASSIGNMENT ORDER', 72, 64); doc.font('Helvetica').fontSize(9).text('Hospital Audit Management System (HMAS)', 72, 86);
-  doc.fillColor('#0f172a').font('Helvetica-Bold').fontSize(12).text(`Audit No.: ${audit.auditNumber}`, 54, 132); doc.font('Helvetica').fontSize(10).text(`Issued: ${new Date(audit.createdAt).toLocaleString('en-IN')}`);
-  const section = (title) => { doc.moveDown(1.4).fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(11).text(title); doc.moveTo(54, doc.y + 4).lineTo(541, doc.y + 4).strokeColor('#bfdbfe').stroke(); doc.moveDown(0.7); };
-  const row = (label, value) => { doc.fillColor('#64748b').font('Helvetica-Bold').fontSize(9).text(`${label}: `, { continued: true }); doc.fillColor('#0f172a').font('Helvetica').text(value || '-'); doc.moveDown(0.35); };
-  section('Hospital'); row('Name', audit.hospital?.facilityName); row('Facility ID', audit.hospital?.facilityId); row('District / State', `${audit.hospital?.district || '-'} / Bihar`); row('Address', audit.hospital?.address); row('Nodal officer', `${audit.hospital?.nodalOfficerName || '-'} ${audit.hospital?.nodalOfficerNumber ? `(${audit.hospital.nodalOfficerNumber})` : ''}`);
-  section('Assignment'); row('Assigned team', assignment?.team?.teamName); row('Team Lead', assignment?.team?.teamLead?.name || assignment?.team?.teamLead?.email); row('Target date', audit.targetDate ? new Date(audit.targetDate).toLocaleDateString('en-IN') : '-');
-  section('Instructions'); doc.fillColor('#0f172a').font('Helvetica').fontSize(10).text(audit.instructions || audit.reason || 'Conduct the hospital audit and submit the suspicious/not-suspicious assessment by the end of the day.', { lineGap: 4 });
-  doc.moveDown(3).fillColor('#334155').font('Helvetica-Oblique').fontSize(9).text('This is a system-generated audit assignment order. The Team Lead should accept the assignment in HMAS before starting the audit.');
+  const doc = new PDFDocument({ size: 'A4', margin: 54, info: { Title: `Audit Assignment Order ${audit.auditNumber}`, Author: 'HAMS' } }); doc.pipe(res);
+
+  // Layout mirrors the on-screen "Audit Assignment Acceptance Form" so the two documents match.
+  const INK = '#0f172a'; const MUTED = '#475569'; const FRAME = '#334155'; const RULE = '#e2e8f0'; const BOX = '#cbd5e1';
+  const tz = { timeZone: 'Asia/Kolkata' };
+  const fmtDate = (d) => (d ? new Date(d).toLocaleDateString('en-IN', { ...tz, day: '2-digit', month: 'short', year: 'numeric' }) : '-');
+  const fmtDateTime = (d) => (d ? new Date(d).toLocaleString('en-IN', { ...tz, day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '-');
+  const hospital = audit.hospital || {};
+  const leadName = assignment?.acknowledgedBy?.name || assignment?.team?.teamLead?.name || assignment?.team?.teamLead?.email;
+  const issuedBy = assignment?.assignedBy?.name || assignment?.assignedBy?.email;
+  const X = 58; const W = 479; const TOP = 40;
+
+  // Header: HAMS left, form reference right, heavy rule underneath
+  doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text('HAMS', X, 58);
+  doc.fillColor(MUTED).font('Helvetica').fontSize(8.5).text('Hospital Audit Management System', X, 80);
+  doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text('FORM: AUDIT ASSIGNMENT ORDER', X, 60, { width: W, align: 'right' });
+  doc.font('Helvetica').fontSize(9).text(`Assignment No.: ${assignment?.assignmentId || '-'}`, X, 73, { width: W, align: 'right' });
+  doc.text(`Issued: ${fmtDateTime(assignment?.assignedAt || audit.createdAt)}`, X, 86, { width: W, align: 'right' });
+  doc.moveTo(X, 102).lineTo(X + W, 102).lineWidth(2).strokeColor(FRAME).stroke();
+
+  doc.fillColor(INK).font('Helvetica-Bold').fontSize(13).text('AUDIT ASSIGNMENT ORDER', X, 116, { width: W, align: 'center' });
+
+  // Two-column field grid
+  const fields = [
+    ['Audit number', audit.auditNumber], ['Target date', fmtDate(audit.targetDate)],
+    ['Hospital', hospital.facilityName], ['Facility ID', hospital.facilityId],
+    ['District / State', [hospital.district, hospital.state || 'Bihar'].filter(Boolean).join(', ')], ['Hospital address', hospital.address],
+    ['Nodal officer', [hospital.nodalOfficerName, hospital.nodalOfficerNumber && `(${hospital.nodalOfficerNumber})`].filter(Boolean).join(' ')], ['Priority', assignment?.priority || audit.priority],
+    ['Assigned team', assignment?.team?.teamName], ['Team Lead', leadName],
+    ['Assigned on', fmtDateTime(assignment?.assignedAt)], ['Acknowledgement deadline', fmtDateTime(assignment?.acknowledgementDeadline)],
+    ['Expected audit date', fmtDate(assignment?.expectedAuditDate)], ['Issued by', issuedBy],
+  ];
+  const GAP = 24; const COL = (W - GAP) / 2; const LABEL_W = 92; const VALUE_W = COL - LABEL_W - 4;
+  let y = 146;
+  for (let i = 0; i < fields.length; i += 2) {
+    const pair = fields.slice(i, i + 2);
+    doc.font('Helvetica-Bold').fontSize(9.5);
+    const h = Math.max(...pair.map(([label, value]) => Math.max(doc.heightOfString(String(value || '-'), { width: VALUE_W }), doc.font('Helvetica').fontSize(9).heightOfString(`${label}:`, { width: LABEL_W - 4 })))) + 10;
+    pair.forEach(([label, value], col) => {
+      const cx = X + col * (COL + GAP);
+      doc.fillColor(MUTED).font('Helvetica').fontSize(9).text(`${label}:`, cx, y + 5, { width: LABEL_W - 4 });
+      doc.fillColor(INK).font('Helvetica-Bold').fontSize(9.5).text(String(value || '-'), cx + LABEL_W, y + 5, { width: VALUE_W });
+      doc.moveTo(cx, y + h).lineTo(cx + COL, y + h).lineWidth(0.5).strokeColor(RULE).stroke();
+    });
+    y += h;
+  }
+
+  // Instructions box
+  const instructions = audit.instructions || assignment?.instructions || audit.reason || 'Conduct the hospital audit and submit the suspicious/not-suspicious assessment by the end of the day.';
+  y += 16;
+  doc.font('Helvetica').fontSize(10);
+  const instrH = doc.heightOfString(instructions, { width: W - 20, lineGap: 2 });
+  doc.rect(X, y, W, instrH + 34).lineWidth(0.75).strokeColor(BOX).stroke();
+  doc.fillColor(MUTED).font('Helvetica-Bold').fontSize(8).text('AUDIT PURPOSE / INSTRUCTIONS', X + 10, y + 9);
+  doc.fillColor(INK).font('Helvetica').fontSize(10).text(instructions, X + 10, y + 23, { width: W - 20, lineGap: 2 });
+  y += instrH + 34;
+
+  // Order statement
+  y += 18;
+  doc.moveTo(X, y).lineTo(X + W, y).lineWidth(0.75).strokeColor(BOX).stroke();
+  y += 12;
+  const statement = `The team named above is hereby assigned to conduct the audit of the hospital mentioned in this order. The Team Lead${leadName ? `, ${leadName},` : ''} shall acknowledge this order in HAMS before the acknowledgement deadline, schedule the audit, and complete it in accordance with the instructions above by the target date.`;
+  doc.fillColor(INK).font('Helvetica').fontSize(10).text(statement, X, y, { width: W, lineGap: 3 });
+  y += doc.heightOfString(statement, { width: W, lineGap: 3 }) + 46;
+
+  // Signature lines
+  const acceptedAt = assignment?.acknowledgedAt;
+  [[`Issued by: ${issuedBy || 'HAMS Administrator'}`, fmtDateTime(assignment?.assignedAt)], ['Team Lead acknowledgement:', acceptedAt ? fmtDateTime(acceptedAt) : 'Pending acceptance']].forEach(([line1, line2], col) => {
+    const cx = X + col * (COL + GAP);
+    doc.moveTo(cx, y).lineTo(cx + COL, y).lineWidth(0.75).strokeColor('#64748b').stroke();
+    doc.fillColor(INK).font('Helvetica').fontSize(8.5).text(line1, cx, y + 5, { width: COL });
+    doc.fillColor(MUTED).text(line2, cx, doc.y + 1, { width: COL });
+  });
+  y = doc.y + 24;
+
+  doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(8).text('System-generated audit assignment order · Hospital Audit Management System (HAMS)', X, y, { width: W, align: 'center' });
+
+  // Outer frame around the whole form
+  doc.rect(TOP, TOP, 595 - TOP * 2, doc.y + 18 - TOP).lineWidth(2).strokeColor(FRAME).stroke();
   doc.end();
 };
 
@@ -273,7 +346,7 @@ const updateAudit = async (req, res) => {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
 
-  const LOCKED_STATUSES = ['COMPLETED', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'CLOSED', 'CANCELLED'];
+  const LOCKED_STATUSES = ['COMPLETED', 'SUBMITTED', 'CANCELLED'];
   if (LOCKED_STATUSES.includes(audit.status)) {
     return res.status(400).json({ success: false, message: `Cannot update audit in '${audit.status}' status.` });
   }
@@ -327,7 +400,7 @@ const cancelAudit = async (req, res) => {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
 
-  const NON_CANCELLABLE = ['CANCELLED', 'CLOSED', 'APPROVED'];
+  const NON_CANCELLABLE = ['CANCELLED', 'SUBMITTED'];
   if (NON_CANCELLABLE.includes(audit.status)) {
     return res.status(400).json({ success: false, message: `Audit in '${audit.status}' cannot be cancelled.` });
   }

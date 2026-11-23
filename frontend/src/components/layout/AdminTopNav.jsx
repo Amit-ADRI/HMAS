@@ -13,7 +13,6 @@ const BREADCRUMBS = {
   '/admin/assignments': 'Assignments',
   '/admin/reassignments': 'Reassignment Requests',
   '/admin/teams': 'Teams',
-  '/admin/reviews': 'Reviews',
   '/admin/reports': 'Reports',
   '/admin/notifications': 'Notifications',
   '/admin/users': 'Users',

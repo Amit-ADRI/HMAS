@@ -77,11 +77,9 @@ const auditSchema = new mongoose.Schema(
         'SCHEDULED',
         'IN_PROGRESS',
         'COMPLETED',
+        // Final state: a submitted report is locked. There is no review,
+        // approval, return or reopen step after submission.
         'SUBMITTED',
-        'UNDER_REVIEW',
-        'RETURNED',
-        'APPROVED',
-        'CLOSED',
         'ON_HOLD',
         'CANCELLED',
       ],

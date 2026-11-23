@@ -36,5 +36,5 @@ db.assignments.createIndex({ audit: 1, status: 1 });
 db.notifications.createIndex({ recipient: 1, isRead: 1 });
 db.notifications.createIndex({ createdAt: -1 });
 
-print('HMAS database initialized successfully');
+print('HAMS database initialized successfully');
 print('Created user: hmas_user with readWrite access on hmas_db');

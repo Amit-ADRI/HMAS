@@ -36,29 +36,7 @@ const notifyReportSubmitted = async (adminId, auditNumber, hospitalName, reportI
     recipientId: adminId,
     type: 'REPORT_SUBMITTED',
     title: 'Audit Report Submitted',
-    message: `Report for ${auditNumber} (${hospitalName}) has been submitted for review.`,
-    relatedEntity: 'AuditReport',
-    relatedEntityId: reportId,
-  });
-};
-
-const notifyReportReturned = async (teamLeadId, auditNumber, comments, reportId) => {
-  return createNotification({
-    recipientId: teamLeadId,
-    type: 'REPORT_RETURNED',
-    title: 'Report Returned for Correction',
-    message: `Report for ${auditNumber} has been returned. Comments: ${comments}`,
-    relatedEntity: 'AuditReport',
-    relatedEntityId: reportId,
-  });
-};
-
-const notifyReportApproved = async (teamLeadId, auditNumber, reportId) => {
-  return createNotification({
-    recipientId: teamLeadId,
-    type: 'REPORT_APPROVED',
-    title: 'Audit Report Approved',
-    message: `Your report for audit ${auditNumber} has been approved and the audit is now closed.`,
+    message: `Final report for ${auditNumber} (${hospitalName}) has been submitted.`,
     relatedEntity: 'AuditReport',
     relatedEntityId: reportId,
   });
@@ -102,8 +80,6 @@ module.exports = {
   notifyNewAssignment,
   notifyBatchAssignment,
   notifyReportSubmitted,
-  notifyReportReturned,
-  notifyReportApproved,
   notifyReassignmentRequested,
   notifyReassignmentApproved,
   notifyAuditCancelled,

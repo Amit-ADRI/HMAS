@@ -5,7 +5,7 @@ services:
     container_name: hmas-mongodb
     restart: unless-stopped
     ports:
-      - "27017:27017"
+      - "27018:27017"
     environment:
       MONGO_INITDB_ROOT_USERNAME: hmas_admin
       MONGO_INITDB_ROOT_PASSWORD: hmas_secret_2026

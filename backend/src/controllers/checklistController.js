@@ -136,8 +136,8 @@ const saveResponse = async (req, res) => {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
 
-  if (!['IN_PROGRESS', 'RETURNED'].includes(audit.status)) {
-    return res.status(400).json({ success: false, message: 'Audit must be IN_PROGRESS or RETURNED to save responses.' });
+  if (audit.status !== 'IN_PROGRESS') {
+    return res.status(400).json({ success: false, message: 'Audit must be IN_PROGRESS to save responses.' });
   }
 
   let auditResponse = await AuditResponse.findOne({ audit: auditId });
@@ -199,8 +199,8 @@ const submitChecklist = async (req, res) => {
   if (!audit) {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
-  if (!['IN_PROGRESS', 'RETURNED'].includes(audit.status)) {
-    return res.status(400).json({ success: false, message: 'Audit must be IN_PROGRESS or RETURNED to submit the checklist.' });
+  if (audit.status !== 'IN_PROGRESS') {
+    return res.status(400).json({ success: false, message: 'Audit must be IN_PROGRESS to submit the checklist.' });
   }
 
   const auditResponse = await AuditResponse.findOne({ audit: auditId }).populate('template');

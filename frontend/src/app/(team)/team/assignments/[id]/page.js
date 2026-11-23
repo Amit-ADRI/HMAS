@@ -10,13 +10,21 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Label } from '@/components/ui/label';
+import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useToast } from '@/components/ui/use-toast';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
-import { ArrowLeft, CheckCircle, RefreshCw, Play, Loader2, Printer, Download } from 'lucide-react';
+import { ArrowLeft, CheckCircle, RefreshCw, Play, Loader2, Printer, Download, CalendarClock } from 'lucide-react';
+
+const EMPTY_SCHEDULE = { scheduledDate: '', startTime: '', expectedDuration: '', remarks: '' };
+const toDateInput = (value) => {
+  if (!value) return '';
+  const d = new Date(value);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+};
 
 const REASSIGNMENT_REASONS = [
   'Team member unavailability',
@@ -94,6 +102,8 @@ export default function AssignmentDetailPage() {
   // Dialog states
   const [acceptOpen, setAcceptOpen] = useState(false);
   const [reassignOpen, setReassignOpen] = useState(false);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
+  const [scheduleForm, setScheduleForm] = useState(EMPTY_SCHEDULE);
   const [submitting, setSubmitting] = useState(false);
 
   const [reassignReason, setReassignReason] = useState('');
@@ -147,6 +157,35 @@ export default function AssignmentDetailPage() {
     }
   };
 
+  const openSchedule = () => {
+    const current = assignment?.schedule;
+    setScheduleForm(current ? {
+      scheduledDate: toDateInput(current.scheduledDate),
+      startTime: current.startTime || '',
+      expectedDuration: current.expectedDuration ? String(current.expectedDuration) : '',
+      remarks: '',
+    } : EMPTY_SCHEDULE);
+    setScheduleOpen(true);
+  };
+
+  const handleSchedule = async () => {
+    const { scheduledDate, startTime, expectedDuration } = scheduleForm;
+    if (!scheduledDate || !startTime || !(Number(expectedDuration) >= 0.5)) {
+      toast({ title: 'Enter the date, start time and a duration of at least 0.5 hours', variant: 'destructive' });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await api.post(`/v1/assignments/${id}/schedule`, { ...scheduleForm, expectedDuration: Number(expectedDuration) });
+      toast({ title: res.message || 'Audit scheduled' });
+      setScheduleOpen(false);
+      fetchAssignment();
+    } catch (err) {
+      toast({ title: 'Could not schedule audit', description: err.message, variant: 'destructive' });
+    } finally {
+      setSubmitting(false);
+    }
+  };
 
   const handleStartAudit = async () => {
     setSubmitting(true);
@@ -184,6 +223,8 @@ export default function AssignmentDetailPage() {
   const status = assignment.status;
   const isPending = status === 'AWAITING_ACKNOWLEDGEMENT' || status === 'PENDING';
   const isAccepted = status === 'ACCEPTED' && audit.status === 'ACCEPTED';
+  const isScheduled = status === 'ACCEPTED' && audit.status === 'SCHEDULED';
+  const schedule = assignment.schedule;
   const reassignmentRequest = [...(assignment.acknowledgementHistory || [])].reverse().find((event) => event.action === 'REASSIGNMENT_REQUESTED');
 
   return (
@@ -211,9 +252,19 @@ export default function AssignmentDetailPage() {
               </Button>
             </>
           )}
+          {(isAccepted || isScheduled) && (
+            <Button size="sm" variant="outline" onClick={downloadAuditOrder}><Download className="w-4 h-4 mr-2" />Audit Order PDF</Button>
+          )}
           {isAccepted && (
+            <Button size="sm" className="bg-indigo-600 hover:bg-indigo-700" onClick={openSchedule} disabled={submitting}>
+              <CalendarClock className="w-4 h-4 mr-2" />Schedule Audit
+            </Button>
+          )}
+          {isScheduled && (
             <>
-              <Button size="sm" variant="outline" onClick={downloadAuditOrder}><Download className="w-4 h-4 mr-2" />Audit Order PDF</Button>
+              <Button size="sm" variant="outline" onClick={openSchedule} disabled={submitting}>
+                <CalendarClock className="w-4 h-4 mr-2" />Reschedule
+              </Button>
               <Button size="sm" className="bg-purple-600 hover:bg-purple-700" onClick={handleStartAudit} disabled={submitting}>
                 {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
                 Start Audit
@@ -222,6 +273,12 @@ export default function AssignmentDetailPage() {
           )}
         </div>
       </div>
+
+      {isAccepted && (
+        <div className="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-800">
+          Next step: schedule the audit (date, start time and expected duration). You can start the audit once it is scheduled.
+        </div>
+      )}
 
       {status === 'ACCEPTED' && (
         <Card className="mb-6">
@@ -272,6 +329,25 @@ export default function AssignmentDetailPage() {
           </CardContent>
         </Card>
 
+        {/* Schedule */}
+        {status === 'ACCEPTED' && (
+          <Card>
+            <CardHeader><CardTitle className="text-base">Audit Schedule</CardTitle></CardHeader>
+            <CardContent>
+              {schedule ? (
+                <>
+                  <InfoRow label="Scheduled Date" value={formatDate(schedule.scheduledDate)} />
+                  <InfoRow label="Start Time" value={schedule.startTime} />
+                  <InfoRow label="Duration" value={schedule.expectedDuration ? `${schedule.expectedDuration} hours` : '-'} />
+                  <InfoRow label="Remarks" value={schedule.remarks} />
+                </>
+              ) : (
+                <p className="text-sm text-gray-500">Not scheduled yet.</p>
+              )}
+            </CardContent>
+          </Card>
+        )}
+
         {/* Reassignment info if applicable */}
         {reassignmentRequest && (
           <Card className="border-orange-200 bg-orange-50">
@@ -296,6 +372,38 @@ export default function AssignmentDetailPage() {
             <Button className="bg-green-600 hover:bg-green-700" onClick={handleAccept} disabled={submitting}>
               {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-2" />}
               Accept Assignment
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      {/* Schedule Dialog */}
+      <Dialog open={scheduleOpen} onOpenChange={setScheduleOpen}>
+        <DialogContent>
+          <DialogHeader><DialogTitle>{schedule ? 'Reschedule audit' : 'Schedule audit'}</DialogTitle></DialogHeader>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <div className="space-y-2">
+              <Label htmlFor="scheduledDate">Scheduled date *</Label>
+              <Input id="scheduledDate" type="date" min={toDateInput(new Date())} value={scheduleForm.scheduledDate} onChange={(e) => setScheduleForm((f) => ({ ...f, scheduledDate: e.target.value }))} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="startTime">Start time *</Label>
+              <Input id="startTime" type="time" value={scheduleForm.startTime} onChange={(e) => setScheduleForm((f) => ({ ...f, startTime: e.target.value }))} />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="expectedDuration">Expected duration (hours) *</Label>
+              <Input id="expectedDuration" type="number" min="0.5" step="0.5" value={scheduleForm.expectedDuration} onChange={(e) => setScheduleForm((f) => ({ ...f, expectedDuration: e.target.value }))} />
+            </div>
+            <div className="space-y-2 sm:col-span-2">
+              <Label htmlFor="scheduleRemarks">{schedule ? 'Reason for rescheduling' : 'Remarks'}</Label>
+              <Textarea id="scheduleRemarks" rows={2} value={scheduleForm.remarks} onChange={(e) => setScheduleForm((f) => ({ ...f, remarks: e.target.value }))} />
+            </div>
+          </div>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setScheduleOpen(false)}>Cancel</Button>
+            <Button className="bg-indigo-600 hover:bg-indigo-700" onClick={handleSchedule} disabled={submitting}>
+              {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CalendarClock className="w-4 h-4 mr-2" />}
+              Save schedule
             </Button>
           </DialogFooter>
         </DialogContent>

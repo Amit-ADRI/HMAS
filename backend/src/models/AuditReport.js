@@ -7,12 +7,10 @@ const reportVersionSchema = new mongoose.Schema(
     submittedAt: { type: Date },
     status: {
       type: String,
-      enum: ['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED'],
+      enum: ['DRAFT', 'SUBMITTED'],
       default: 'DRAFT',
     },
-    reviewComments: { type: String, trim: true },
-    reviewedBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
-    reviewedAt: { type: Date },
+    remarks: { type: String, trim: true },
     reportData: { type: mongoose.Schema.Types.Mixed },
   },
   { _id: false }
@@ -38,24 +36,20 @@ const auditReportSchema = new mongoose.Schema(
       type: Number,
       default: 1,
     },
+    // DRAFT until the team lead submits; SUBMITTED is final and locked.
     currentStatus: {
       type: String,
-      enum: ['DRAFT', 'SUBMITTED', 'RETURNED', 'APPROVED'],
+      enum: ['DRAFT', 'SUBMITTED'],
       default: 'DRAFT',
+      index: true,
     },
-    approvedBy: {
+    submittedBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
     },
-    approvedAt: {
+    submittedAt: {
       type: Date,
-    },
-    closedBy: {
-      type: mongoose.Schema.Types.ObjectId,
-      ref: 'User',
-    },
-    closedAt: {
-      type: Date,
+      index: true,
     },
     uploadedFile: {
       filename: String,

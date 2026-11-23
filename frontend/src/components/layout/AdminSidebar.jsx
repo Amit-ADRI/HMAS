@@ -3,7 +3,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import {
-  LayoutDashboard, Building2, ClipboardList, Users, FileCheck,
+  LayoutDashboard, Building2, ClipboardList, Users,
   BarChart3, Bell, Settings, ScrollText, UserCog, GitBranch
 } from 'lucide-react';
 
@@ -25,7 +25,6 @@ const nav = [
     ]
   },
   { label: 'Teams', href: '/admin/teams', icon: Users },
-  { label: 'Reviews', href: '/admin/reviews', icon: FileCheck },
   { label: 'Reports', href: '/admin/reports', icon: BarChart3 },
   { label: 'Notifications', href: '/admin/notifications', icon: Bell },
   { label: 'Users', href: '/admin/users', icon: UserCog },

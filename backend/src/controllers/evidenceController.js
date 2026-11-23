@@ -65,7 +65,7 @@ const uploadEvidence = async (req, res) => {
   if (!audit) {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
-  if (!['IN_PROGRESS', 'RETURNED'].includes(audit.status)) {
+  if (!['IN_PROGRESS'].includes(audit.status)) {
     return res.status(400).json({ success: false, message: 'Evidence can only be uploaded while an audit is in progress or returned for correction.' });
   }
 
@@ -160,7 +160,7 @@ const deleteEvidence = async (req, res) => {
   }
 
   const audit = await Audit.findById(auditId);
-  if (!audit || !['IN_PROGRESS', 'RETURNED'].includes(audit.status)) {
+  if (!audit || !['IN_PROGRESS'].includes(audit.status)) {
     return res.status(400).json({ success: false, message: 'Evidence can only be deleted while an audit is in progress or returned for correction.' });
   }
 

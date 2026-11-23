@@ -32,7 +32,7 @@ const login = async (account) => {
   const leadToken = await login('teamLead');
   const [adminDashboard, audits, teams, templates, reports, leadDashboard, assignments] = await Promise.all([
     request('/v1/dashboard/admin', adminToken), request('/v1/audits?limit=1', adminToken), request('/v1/teams?limit=1', adminToken),
-    request('/v1/checklists/templates', adminToken), request('/v1/audits?status=COMPLETED,SUBMITTED,RETURNED,CLOSED&limit=1', adminToken),
+    request('/v1/checklists/templates', adminToken), request('/v1/audits?status=COMPLETED,SUBMITTED&limit=1', adminToken),
     request('/v1/dashboard/team-lead', leadToken), request('/v1/assignments/my-assignments?limit=1', leadToken),
   ]);
   assert.ok(adminDashboard.summary && Array.isArray(audits.audits) && Array.isArray(teams.teams));

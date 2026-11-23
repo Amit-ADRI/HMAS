@@ -46,7 +46,7 @@ const getAdminDashboard = async (req, res) => {
     Audit.countDocuments({
       ...auditDateFilter,
       targetDate: { $lt: now },
-      status: { $nin: ['COMPLETED', 'SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'CLOSED', 'CANCELLED'] },
+      status: { $nin: ['COMPLETED', 'SUBMITTED', 'CANCELLED'] },
     }),
 
     // Pending reassignment requests (from Assignment collection)
@@ -121,7 +121,7 @@ const getAdminDashboard = async (req, res) => {
           team: team._id,
           status: { $nin: ['CANCELLED', 'REASSIGNED'] },
         }),
-        // Closed = audits whose current assignment belongs to this team and audit status is CLOSED or APPROVED
+        // Done = audits whose current assignment belongs to this team and whose report is submitted (final)
         Assignment.aggregate([
           { $match: { team: team._id, status: { $nin: ['CANCELLED', 'REASSIGNED'] } } },
           {
@@ -133,7 +133,7 @@ const getAdminDashboard = async (req, res) => {
             },
           },
           { $unwind: '$auditDoc' },
-          { $match: { 'auditDoc.status': { $in: ['CLOSED', 'APPROVED'] } } },
+          { $match: { 'auditDoc.status': 'SUBMITTED' } },
           { $count: 'count' },
         ]),
       ]);
@@ -175,10 +175,7 @@ const getAdminDashboard = async (req, res) => {
         inProgress: statusMap['IN_PROGRESS'] || 0,
         completed: statusMap['COMPLETED'] || 0,
         submitted: statusMap['SUBMITTED'] || 0,
-        underReview: statusMap['UNDER_REVIEW'] || 0,
-        returned: statusMap['RETURNED'] || 0,
-        approved: statusMap['APPROVED'] || 0,
-        closed: statusMap['CLOSED'] || 0,
+        onHold: statusMap['ON_HOLD'] || 0,
         overdue: overdueAudits,
         reassignmentRequests,
         cancelled: statusMap['CANCELLED'] || 0,
@@ -248,7 +245,7 @@ const getTeamLeadDashboard = async (req, res) => {
   const overdueAudits = await Audit.countDocuments({
     _id: { $in: teamAuditIds },
     targetDate: { $lt: now },
-    status: { $nin: ['COMPLETED', 'SUBMITTED', 'APPROVED', 'CLOSED', 'CANCELLED'] },
+    status: { $nin: ['COMPLETED', 'SUBMITTED', 'CANCELLED'] },
   });
 
   // Upcoming visits (next 14 days) — scheduled audits with a schedule record
@@ -296,7 +293,6 @@ const getTeamLeadDashboard = async (req, res) => {
         inProgress: auditStatusMap['IN_PROGRESS'] || 0,
         completed: auditStatusMap['COMPLETED'] || 0,
         submitted: auditStatusMap['SUBMITTED'] || 0,
-        returned: auditStatusMap['RETURNED'] || 0,
         overdue: overdueAudits,
       },
       team: { teamName: team.teamName, availability: team.availability, memberCount: team.members?.length || 0 },

@@ -39,6 +39,13 @@ export default function AuditDetailPage() {
     } catch (err) { setError(err.message); }
   };
 
+  const downloadFile = async (path, filename) => {
+    try {
+      const blob = await api.download(path);
+      const url = URL.createObjectURL(blob); const link = document.createElement('a'); link.href = url; link.download = filename || 'report'; link.click(); URL.revokeObjectURL(url);
+    } catch (err) { setError(err.message); }
+  };
+
   useEffect(() => {
     const fetchData = async () => {
       try {
@@ -66,6 +73,11 @@ export default function AuditDetailPage() {
   if (!audit) return <EmptyState title="Audit not found" />;
 
   const currentAssignment = assignment;
+  const schedule = currentAssignment?.schedule;
+  const startedEvent = [...timeline].reverse().find((event) => event.action === 'AUDIT_STARTED');
+  const startedAt = startedEvent?.details?.startedAt || startedEvent?.timestamp;
+  const auditStarted = !['PLANNED', 'UNASSIGNED', 'ASSIGNED', 'AWAITING_ACKNOWLEDGEMENT', 'ACCEPTED', 'SCHEDULED', 'CANCELLED'].includes(audit.status);
+  const notScheduledText = auditStarted ? 'Not scheduled (audit was started without a schedule)' : 'Not scheduled yet';
 
   return (
     <div>
@@ -144,8 +156,9 @@ export default function AuditDetailPage() {
               <Card>
                 <CardHeader><CardTitle className="text-base">Assignment Details</CardTitle></CardHeader>
                 <CardContent>
-                  <InfoRow label="Assignment ID" value={currentAssignment._id || currentAssignment.id} />
-                  <InfoRow label="Status" value={<StatusBadge status={currentAssignment.status} />} />
+                  <InfoRow label="Assignment ID" value={currentAssignment.assignmentId || currentAssignment._id || currentAssignment.id} />
+                  <InfoRow label="Acceptance" value={<StatusBadge status={currentAssignment.status} />} />
+                  <InfoRow label="Audit Status" value={<StatusBadge status={audit.status} />} />
                   <InfoRow label="Assigned Date" value={formatDateTime(currentAssignment.assignedAt)} />
                   <InfoRow label="Ack. Deadline" value={formatDateTime(currentAssignment.acknowledgementDeadline)} />
                   <InfoRow label="Acknowledged At" value={formatDateTime(currentAssignment.acknowledgedAt)} />
@@ -156,10 +169,17 @@ export default function AuditDetailPage() {
                 <CardContent>
                   <InfoRow label="Team" value={currentAssignment.team?.teamName} />
                   <InfoRow label="Team Lead" value={currentAssignment.team?.teamLeadEmail || currentAssignment.acknowledgedBy?.name} />
-                  <InfoRow label="Scheduled Date" value={formatDate(currentAssignment.schedule?.scheduledDate)} />
-                  <InfoRow label="Start Time" value={currentAssignment.schedule?.startTime} />
-                  <InfoRow label="Duration" value={currentAssignment.schedule?.expectedDuration ? `${currentAssignment.schedule.expectedDuration} hours` : '-'} />
-                  <InfoRow label="Remarks" value={currentAssignment.schedule?.remarks} />
+                  {schedule ? (
+                    <>
+                      <InfoRow label="Scheduled Date" value={formatDate(schedule.scheduledDate)} />
+                      <InfoRow label="Start Time" value={schedule.startTime} />
+                      <InfoRow label="Duration" value={schedule.expectedDuration ? `${schedule.expectedDuration} hours` : '-'} />
+                      <InfoRow label="Remarks" value={schedule.remarks} />
+                    </>
+                  ) : (
+                    <InfoRow label="Schedule" value={<span className={auditStarted ? 'text-amber-700' : 'text-gray-500'}>{notScheduledText}</span>} />
+                  )}
+                  <InfoRow label="Audit Started At" value={startedAt ? formatDateTime(startedAt) : 'Not started'} />
                 </CardContent>
               </Card>
             </div>
@@ -215,11 +235,33 @@ export default function AuditDetailPage() {
         <TabsContent value="report">
           {audit.report ? (
             <Card>
-              <CardHeader><CardTitle className="text-base">Audit Report</CardTitle></CardHeader>
+              <CardHeader>
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <CardTitle className="text-base">Audit Report</CardTitle>
+                  <div className="flex gap-2">
+                    {audit.report.uploadedFile?.filename && (
+                      <Button size="sm" variant="outline" onClick={() => downloadFile(`/v1/reports/${id}/download-file`, audit.report.uploadedFile.originalName)}>
+                        <Download className="w-4 h-4 mr-2" />Report file
+                      </Button>
+                    )}
+                    <Button size="sm" variant="outline" onClick={() => downloadFile(`/v1/reports/${id}/pdf`, `${audit.auditNumber}.pdf`)}>
+                      <FileText className="w-4 h-4 mr-2" />PDF summary
+                    </Button>
+                  </div>
+                </div>
+              </CardHeader>
               <CardContent>
-                <InfoRow label="Report Status" value={audit.report.currentStatus} />
-                <InfoRow label="Submitted At" value={formatDateTime(audit.report.versions?.[audit.report.currentVersion - 1]?.submittedAt)} />
-                <InfoRow label="Review Remarks" value={audit.report.versions?.[audit.report.currentVersion - 1]?.reviewComments} />
+                {audit.status === 'SUBMITTED' ? (
+                  <div className="mb-4 rounded border border-slate-200 bg-slate-50 p-3 text-sm text-slate-700">Final report — submitted by the team and locked. No review step applies.</div>
+                ) : (
+                  <div className="mb-4 rounded border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">Draft — the team has completed the audit but has not submitted the final report yet.</div>
+                )}
+                <InfoRow label="Report Status" value={audit.report.currentStatus === 'SUBMITTED' ? 'Submitted (final)' : 'Draft'} />
+                <InfoRow label="Submitted At" value={formatDateTime(audit.report.submittedAt || audit.report.versions?.[audit.report.currentVersion - 1]?.submittedAt)} />
+                <InfoRow label="Submitted By" value={audit.report.submittedBy?.name || audit.report.versions?.[audit.report.currentVersion - 1]?.submittedBy?.name} />
+                <InfoRow label="Assessment" value={audit.isSuspicious === true ? <span className="text-red-700">Suspicious</span> : audit.isSuspicious === false ? <span className="text-green-700">Genuine</span> : 'Not recorded'} />
+                <InfoRow label="Assessment Remarks" value={audit.suspicionRemarks} />
+                <InfoRow label="Report File" value={audit.report.uploadedFile?.originalName} />
               </CardContent>
             </Card>
           ) : (

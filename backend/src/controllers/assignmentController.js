@@ -8,7 +8,7 @@ const { generateAssignmentId } = require('../utils/generateId');
 const { notifyNewAssignment, notifyBatchAssignment, notifyReassignmentRequested, notifyReassignmentApproved } = require('../utils/notificationService');
 const { logAction } = require('../utils/auditLogger');
 
-const TERMINAL_AUDIT_STATUSES = ['APPROVED', 'CLOSED', 'CANCELLED'];
+const TERMINAL_AUDIT_STATUSES = ['SUBMITTED', 'CANCELLED'];
 const ASSIGNABLE_AVAILABILITY = ['Available', 'Partially Available'];
 const activeAssignmentCount = async (teamId) => {
   const activeAudits = await Audit.find({ status: { $nin: TERMINAL_AUDIT_STATUSES } }).distinct('_id');
@@ -543,8 +543,15 @@ const manuallyReassign = async (req, res) => {
 const scheduleAudit = async (req, res) => {
   const { scheduledDate, startTime, expectedDuration, remarks } = req.body;
 
-  if (!scheduledDate) {
-    return res.status(400).json({ success: false, message: 'scheduledDate is required.' });
+  if (!scheduledDate || Number.isNaN(new Date(scheduledDate).getTime())) {
+    return res.status(400).json({ success: false, message: 'A valid scheduled date is required.' });
+  }
+  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(startTime || ''))) {
+    return res.status(400).json({ success: false, message: 'Start time is required (HH:MM).' });
+  }
+  const duration = Number(expectedDuration);
+  if (!Number.isFinite(duration) || duration < 0.5) {
+    return res.status(400).json({ success: false, message: 'Expected duration must be at least 0.5 hours.' });
   }
 
   const assignment = await Assignment.findById(req.params.id).populate('team').populate('audit');
@@ -561,18 +568,24 @@ const scheduleAudit = async (req, res) => {
     return res.status(400).json({ success: false, message: 'Assignment must be ACCEPTED before scheduling.' });
   }
 
-  // Deactivate old schedules
-  await AuditSchedule.updateMany(
-    { audit: assignment.audit._id, status: 'SCHEDULED' },
-    { status: 'RESCHEDULED', $push: { scheduleHistory: { reason: 'Rescheduled', changedBy: req.user._id, changedAt: new Date() } } }
-  );
+  if (!['ACCEPTED', 'SCHEDULED'].includes(assignment.audit.status)) {
+    return res.status(400).json({ success: false, message: `Audit cannot be scheduled while it is ${assignment.audit.status}.` });
+  }
+
+  // Deactivate old schedules, keeping what they were in the history
+  const previous = await AuditSchedule.find({ audit: assignment.audit._id, status: 'SCHEDULED' });
+  for (const old of previous) {
+    old.status = 'RESCHEDULED';
+    old.scheduleHistory.push({ scheduledDate: old.scheduledDate, startTime: old.startTime, reason: remarks || 'Rescheduled', changedBy: req.user._id, changedAt: new Date() });
+    await old.save();
+  }
 
   const schedule = await AuditSchedule.create({
     audit: assignment.audit._id,
     assignment: assignment._id,
     scheduledDate: new Date(scheduledDate),
     startTime,
-    expectedDuration,
+    expectedDuration: duration,
     remarks,
     status: 'SCHEDULED',
     createdBy: req.user._id,
@@ -588,12 +601,12 @@ const scheduleAudit = async (req, res) => {
         performedBy: req.user._id,
         performedByRole: req.user.role,
         timestamp: new Date(),
-        details: { scheduledDate, startTime, expectedDuration },
+        details: { scheduledDate, startTime, expectedDuration: duration, ...(previous.length ? { rescheduled: true } : {}) },
       },
     },
   });
 
-  return res.status(201).json({ success: true, message: 'Audit scheduled.', schedule });
+  return res.status(201).json({ success: true, message: previous.length ? 'Audit rescheduled.' : 'Audit scheduled.', schedule });
 };
 
 // POST /api/v1/assignments/:id/start-audit (team lead)
@@ -610,8 +623,17 @@ const startAudit = async (req, res) => {
     return res.status(403).json({ success: false, message: 'Not authorized.' });
   }
 
-  if (!['ACCEPTED', 'SCHEDULED'].includes(assignment.audit.status)) {
-    return res.status(400).json({ success: false, message: 'Audit must be accepted before starting.' });
+  if (assignment.status !== 'ACCEPTED') {
+    return res.status(400).json({ success: false, message: 'Assignment must be accepted before starting the audit.' });
+  }
+
+  if (assignment.audit.status !== 'SCHEDULED') {
+    return res.status(400).json({ success: false, message: 'Schedule the audit (date, start time and duration) before starting it.' });
+  }
+
+  const schedule = await AuditSchedule.findOne({ audit: assignment.audit._id, assignment: assignment._id, status: 'SCHEDULED' });
+  if (!schedule) {
+    return res.status(400).json({ success: false, message: 'Schedule the audit (date, start time and duration) before starting it.' });
   }
 
   // Update audit

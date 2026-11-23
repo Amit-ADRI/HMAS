@@ -16,8 +16,7 @@ import { Plus, Search, ChevronLeft, ChevronRight, Eye, X, Download } from 'lucid
 
 const STATUSES = [
   'PLANNED','UNASSIGNED','ASSIGNED','AWAITING_ACKNOWLEDGEMENT','ACCEPTED',
-  'SCHEDULED','IN_PROGRESS','COMPLETED','SUBMITTED','UNDER_REVIEW',
-  'RETURNED','APPROVED','CLOSED','CANCELLED',
+  'SCHEDULED','IN_PROGRESS','COMPLETED','SUBMITTED','ON_HOLD','CANCELLED',
 ];
 const csvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 

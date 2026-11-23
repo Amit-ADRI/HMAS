@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { formatDate } from '@/lib/utils';
 import { AlertTriangle, ArrowRight, CheckCircle2, ClipboardCheck, FileText, Play, RefreshCw, ShieldAlert, Users } from 'lucide-react';
 
-const CLOSED = ['SUBMITTED', 'UNDER_REVIEW', 'APPROVED', 'CLOSED'];
+const CLOSED = ['SUBMITTED'];
 
 function StatCard({ label, value, icon: Icon, tone = 'text-slate-700', href }) {
   const card = <Card className="transition-shadow hover:shadow-sm"><CardContent className="flex items-center justify-between p-5"><div><p className="text-sm text-slate-500">{label}</p><p className={`mt-1 text-3xl font-semibold ${tone}`}>{value}</p></div><div className="rounded-lg bg-slate-100 p-2.5"><Icon className={`h-5 w-5 ${tone}`} /></div></CardContent></Card>;
@@ -36,13 +36,13 @@ export default function TeamDashboardPage() {
   if (loading) return <LoadingSpinner fullPage />;
   const stats = dashboard?.stats || {};
   const active = assignments.filter((item) => item.audit && !CLOSED.includes(item.audit.status));
-  const actionQueue = active.filter((item) => item.status === 'PENDING' || item.audit.status === 'IN_PROGRESS' || item.audit.status === 'ACCEPTED');
+  const actionQueue = active.filter((item) => item.status === 'PENDING' || ['IN_PROGRESS', 'COMPLETED', 'ACCEPTED'].includes(item.audit.status));
   const recent = assignments.filter((item) => item.audit && CLOSED.includes(item.audit.status)).slice(0, 6);
   const suspicious = assignments.filter((item) => item.audit?.isSuspicious === true);
   const targetToday = new Date().toISOString().slice(0, 10);
   const dueToday = active.filter((item) => item.audit?.targetDate?.slice?.(0, 10) === targetToday).length;
-  const openHref = (item) => item.audit?.status === 'IN_PROGRESS' ? `/team/audits/${item.audit._id || item.audit.id}` : `/team/assignments/${item._id || item.id}`;
-  const actionLabel = (item) => item.status === 'PENDING' ? 'Review assignment' : item.audit?.status === 'IN_PROGRESS' ? 'Continue audit' : 'Start audit';
+  const openHref = (item) => ['IN_PROGRESS', 'COMPLETED'].includes(item.audit?.status) ? `/team/audits/${item.audit._id || item.audit.id}` : `/team/assignments/${item._id || item.id}`;
+  const actionLabel = (item) => item.status === 'PENDING' ? 'Review assignment' : item.audit?.status === 'IN_PROGRESS' ? 'Continue audit' : item.audit?.status === 'COMPLETED' ? 'Submit final report' : 'Start audit';
 
   return <div className="space-y-6">
     <div className="flex flex-wrap items-start justify-between gap-4"><div><p className="text-xs font-semibold uppercase tracking-[0.16em] text-indigo-600">Team Lead workspace</p><h1 className="mt-1 text-2xl font-semibold text-slate-900">Today&apos;s audit command centre</h1><p className="mt-1 text-sm text-slate-500">Accept assignments, complete the hospital assessment, and submit the same-day report.</p></div><Button variant="outline" size="sm" onClick={() => { setRefreshing(true); load(); }} disabled={refreshing}><RefreshCw className={`mr-2 h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />Refresh</Button></div>
@@ -55,6 +55,6 @@ export default function TeamDashboardPage() {
 
       <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Users className="h-4 w-4" />Team status</CardTitle></CardHeader><CardContent className="space-y-4"><div><p className="text-xs uppercase tracking-wide text-slate-500">Current team</p><p className="mt-1 font-semibold text-slate-900">{dashboard?.team?.teamName || 'No active team'}</p></div><div className="flex items-center justify-between rounded-lg bg-slate-50 p-3"><span className="text-sm text-slate-600">Availability</span><span className="rounded-full bg-green-100 px-2.5 py-1 text-xs font-medium text-green-700">{dashboard?.team?.availability || 'Not set'}</span></div><div className="flex items-center justify-between border-b pb-3"><span className="text-sm text-slate-600">Team members</span><span className="font-semibold text-slate-900">{dashboard?.team?.memberCount || 0}</span></div><Link href="/team/members"><Button variant="outline" className="w-full">Manage team members</Button></Link></CardContent></Card></div>
 
-    <Card><CardHeader className="flex flex-row items-center justify-between"><div><CardTitle className="text-base">Recent report progress</CardTitle><p className="mt-1 text-sm text-slate-500">Completed and submitted audits from your team.</p></div><Link href="/team/audits" className="text-sm font-medium text-indigo-600 hover:text-indigo-700">View all audits</Link></CardHeader><CardContent>{recent.length === 0 ? <p className="py-5 text-center text-sm text-slate-500">No completed or submitted audits yet.</p> : <div className="divide-y rounded-lg border">{recent.map((item) => <div key={item._id || item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-medium text-slate-900">{item.hospital?.facilityName || 'Hospital'}</p><p className="mt-0.5 text-xs text-slate-500">{item.audit?.auditNumber} · {formatDate(item.audit?.targetDate)}</p></div><div className="flex items-center gap-3"><StatusBadge status={item.audit?.status} /><Link href={`/team/audits/${item.audit?._id || item.audit?.id}`}><Button size="sm" variant="outline">Open</Button></Link></div></div>)}</div>}</CardContent></Card>
+    <Card><CardHeader className="flex flex-row items-center justify-between"><div><CardTitle className="text-base">Recent report progress</CardTitle><p className="mt-1 text-sm text-slate-500">Final reports submitted by your team.</p></div><Link href="/team/audits" className="text-sm font-medium text-indigo-600 hover:text-indigo-700">View all audits</Link></CardHeader><CardContent>{recent.length === 0 ? <p className="py-5 text-center text-sm text-slate-500">No reports submitted yet.</p> : <div className="divide-y rounded-lg border">{recent.map((item) => <div key={item._id || item.id} className="flex flex-wrap items-center justify-between gap-3 p-4"><div><p className="font-medium text-slate-900">{item.hospital?.facilityName || 'Hospital'}</p><p className="mt-0.5 text-xs text-slate-500">{item.audit?.auditNumber} · {formatDate(item.audit?.targetDate)}</p></div><div className="flex items-center gap-3"><StatusBadge status={item.audit?.status} /><Link href={`/team/audits/${item.audit?._id || item.audit?.id}`}><Button size="sm" variant="outline">Open</Button></Link></div></div>)}</div>}</CardContent></Card>
   </div>;
 }

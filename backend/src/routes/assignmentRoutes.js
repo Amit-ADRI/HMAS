@@ -10,6 +10,7 @@ const {
   approveReassignment,
   rejectReassignment,
   manuallyReassign,
+  scheduleAudit,
   startAudit,
   getReassignmentRequests,
 } = require('../controllers/assignmentController');
@@ -31,6 +32,7 @@ router.post('/:id/request-reassignment', authorize('TEAM_LEAD'), requestReassign
 router.post('/:id/approve-reassignment', authorize('ADMIN'), approveReassignment);
 router.post('/:id/reject-reassignment', authorize('ADMIN'), rejectReassignment);
 router.post('/:id/reassign', authorize('ADMIN'), manuallyReassign);
+router.post('/:id/schedule', authorize('TEAM_LEAD'), scheduleAudit);
 router.post('/:id/start-audit', authorize('TEAM_LEAD'), startAudit);
 
 module.exports = router;

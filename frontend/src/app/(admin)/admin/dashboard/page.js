@@ -51,11 +51,8 @@ function PipelineBar({ stats }) {
     { label: 'Scheduled', key: 'scheduled', color: '#4f7cc4' },
     { label: 'In Progress', key: 'inProgress', color: '#4f7cc4' },
     { label: 'Completed', key: 'completed', color: '#4ea894' },
-    { label: 'Submitted', key: 'submitted', color: '#f59e0b' },
-    { label: 'Under Review', key: 'underReview', color: '#f59e0b' },
-    { label: 'Returned', key: 'returned', color: '#e26d5a' },
-    { label: 'Approved', key: 'approved', color: '#2d8c74' },
-    { label: 'Closed', key: 'closed', color: '#1e6b57' },
+    { label: 'Submitted (final)', key: 'submitted', color: '#1e6b57' },
+    { label: 'On Hold', key: 'onHold', color: '#94a3b8' },
   ];
 
   const total = stages.reduce((s, st) => s + (stats[st.key] || 0), 1);
@@ -253,8 +250,8 @@ export default function AdminDashboardPage() {
               { num: stats.totalHospitals ?? 0, lbl: 'Total hospitals', href: '/admin/hospitals' },
               { num: stats.totalAudits ?? 0, lbl: 'Total audits', href: '/admin/audits' },
               { num: stats.inProgress ?? 0, lbl: 'In progress', href: '/admin/audits?status=IN_PROGRESS' },
-              { num: stats.submitted ?? 0, lbl: 'Awaiting review', href: '/admin/reviews', cls: (stats.submitted > 0 ? 'amber' : '') },
-              { num: stats.closed ?? 0, lbl: 'Closed', href: '/admin/audits?status=CLOSED' },
+              { num: stats.completed ?? 0, lbl: 'Awaiting submission', href: '/admin/audits?status=COMPLETED', cls: (stats.completed > 0 ? 'amber' : '') },
+              { num: stats.submitted ?? 0, lbl: 'Reports submitted', href: '/admin/reports' },
             ].map(({ num, lbl, href, cls }) => (
               <Link key={lbl} href={href} style={{ textDecoration: 'none' }}>
                 <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s' }}
@@ -273,7 +270,7 @@ export default function AdminDashboardPage() {
             {[
               { num: stats.unassigned ?? 0, lbl: 'Unassigned', href: '/admin/audits?status=UNASSIGNED', cls: stats.unassigned > 0 ? 'amber' : '' },
               { num: stats.awaitingAck ?? 0, lbl: 'Awaiting ack.', href: '/admin/audits?status=AWAITING_ACKNOWLEDGEMENT', cls: stats.awaitingAck > 0 ? 'amber' : '' },
-              { num: stats.underReview ?? 0, lbl: 'Under review', href: '/admin/reviews', cls: '' },
+              { num: stats.onHold ?? 0, lbl: 'On hold', href: '/admin/audits?status=ON_HOLD', cls: '' },
               { num: stats.overdue ?? 0, lbl: 'Overdue', href: '/admin/audits?status=overdue', cls: stats.overdue > 0 ? 'rose' : '' },
               { num: stats.reassignmentRequests ?? 0, lbl: 'Reassignment req.', href: '/admin/reassignments', cls: stats.reassignmentRequests > 0 ? 'amber' : '' },
             ].map(({ num, lbl, href, cls }) => (

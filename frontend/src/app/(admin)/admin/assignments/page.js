@@ -17,7 +17,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { Eye, Plus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
-const STATUSES = ['AWAITING_ACKNOWLEDGEMENT','ACCEPTED','SCHEDULED','IN_PROGRESS','COMPLETED','SUBMITTED','RETURNED'];
+const STATUSES = ['AWAITING_ACKNOWLEDGEMENT','ACCEPTED','SCHEDULED','IN_PROGRESS','COMPLETED','SUBMITTED'];
 
 export default function AssignmentsPage() {
   const [assignments, setAssignments] = useState([]);

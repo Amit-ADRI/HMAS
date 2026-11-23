@@ -38,7 +38,7 @@ const createFinding = async (req, res) => {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
 
-  const ACTIVE_STATUSES = ['IN_PROGRESS', 'RETURNED'];
+  const ACTIVE_STATUSES = ['IN_PROGRESS'];
   if (!ACTIVE_STATUSES.includes(audit.status)) {
     return res.status(400).json({
       success: false,
@@ -87,7 +87,7 @@ const updateFinding = async (req, res) => {
   }
 
   const audit = await Audit.findById(auditId);
-  if (!audit || !['IN_PROGRESS', 'RETURNED'].includes(audit.status)) {
+  if (!audit || !['IN_PROGRESS'].includes(audit.status)) {
     return res.status(400).json({ success: false, message: 'Findings can only be updated while an audit is in progress or returned for correction.' });
   }
 
@@ -122,7 +122,7 @@ const deleteFinding = async (req, res) => {
   }
 
   const audit = await Audit.findById(auditId);
-  if (!audit || !['IN_PROGRESS', 'RETURNED'].includes(audit.status)) {
+  if (!audit || !['IN_PROGRESS'].includes(audit.status)) {
     return res.status(400).json({ success: false, message: 'Findings can only be deleted while an audit is in progress or returned for correction.' });
   }
 

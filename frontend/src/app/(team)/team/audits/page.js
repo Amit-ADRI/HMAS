@@ -14,9 +14,8 @@ import { ClipboardList, Eye, MapPin, Calendar } from 'lucide-react';
 
 const STATUS_TABS = [
   { label: 'In Progress', value: 'IN_PROGRESS' },
+  { label: 'Ready to submit', value: 'COMPLETED' },
   { label: 'Submitted', value: 'SUBMITTED' },
-  { label: 'Returned', value: 'RETURNED' },
-  { label: 'Completed', value: 'COMPLETED,APPROVED,CLOSED' },
 ];
 
 export default function TeamAuditsPage() {
@@ -124,9 +123,9 @@ export default function TeamAuditsPage() {
                           <span className="flex items-center gap-1"><Calendar className="w-3 h-3" />{formatDate(audit.targetDate)}</span>
                         )}
                       </div>
-                      {audit.status === 'RETURNED' && audit.report?.versions?.[audit.report.currentVersion - 1]?.reviewComments && (
-                        <div className="mt-2 p-2 bg-orange-50 border border-orange-200 rounded text-xs text-orange-700">
-                          <strong>Return reason:</strong> {audit.report.versions[audit.report.currentVersion - 1].reviewComments}
+                      {audit.status === 'COMPLETED' && (
+                        <div className="mt-2 p-2 bg-amber-50 border border-amber-200 rounded text-xs text-amber-800">
+                          Audit completed. Submit the final report to finish.
                         </div>
                       )}
                     </div>
@@ -134,7 +133,7 @@ export default function TeamAuditsPage() {
                       <Link href={`/team/audits/${aId}`}>
                         <Button size="sm" className="h-8 bg-indigo-600 hover:bg-indigo-700">
                           <Eye className="w-3.5 h-3.5 mr-1" />
-                          {audit.status === 'IN_PROGRESS' ? 'Continue' : 'View'}
+                          {audit.status === 'IN_PROGRESS' ? 'Continue' : audit.status === 'COMPLETED' ? 'Submit' : 'View'}
                         </Button>
                       </Link>
                     </div>
