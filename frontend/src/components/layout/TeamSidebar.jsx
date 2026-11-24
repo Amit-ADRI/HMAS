@@ -20,7 +20,7 @@ export function TeamSidebar() {
   return (
     <aside className="rail">
       <div className="rail-brand">
-        HAMS
+        AMS
         <span>Team Lead Portal</span>
       </div>
       <nav className="rail-nav">

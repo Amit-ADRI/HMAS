@@ -11,7 +11,7 @@ const pad = (n) => String(n).padStart(2, '0');
 
 const seed = async () => {
   await connectDB();
-  console.log('\n--- HAMS Seeder ---\n');
+  console.log('\n--- AMS Seeder ---\n');
 
   // Clean existing data
   await User.deleteMany({});
@@ -24,7 +24,7 @@ const seed = async () => {
   const adminUserId = await generateUserId();
   const admin = await User.create({
     userId: adminUserId,
-    name: 'HAMS Administrator',
+    name: 'AMS Administrator',
     email: 'admin@hams.gov.in',
     mobile: '9000000001',
     role: 'ADMIN',

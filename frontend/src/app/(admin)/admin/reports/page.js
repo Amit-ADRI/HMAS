@@ -175,7 +175,7 @@ function ReportsExplorer() {
     try {
       const exportParams = new URLSearchParams(qs); exportParams.delete('page'); exportParams.delete('limit');
       const blob = await api.download(`/v1/reports/export?${exportParams}`);
-      const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `hams-reports-${iso(new Date())}.xlsx`; link.click(); URL.revokeObjectURL(link.href);
+      const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `ams-reports-${iso(new Date())}.xlsx`; link.click(); URL.revokeObjectURL(link.href);
     } catch (err) { setError(err.message); } finally { setExporting(false); }
   };
 

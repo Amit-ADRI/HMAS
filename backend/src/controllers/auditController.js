@@ -192,7 +192,7 @@ const downloadAuditOrderPdf = async (req, res) => {
   }
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${audit.auditNumber.replace(/[^a-z0-9-_]/gi, '_')}-audit-order.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', margin: 54, info: { Title: `Audit Assignment Order ${audit.auditNumber}`, Author: 'HAMS' } }); doc.pipe(res);
+  const doc = new PDFDocument({ size: 'A4', margin: 54, info: { Title: `Audit Assignment Order ${audit.auditNumber}`, Author: 'AMS' } }); doc.pipe(res);
 
   // Layout mirrors the on-screen "Audit Assignment Acceptance Form" so the two documents match.
   const INK = '#0f172a'; const MUTED = '#475569'; const FRAME = '#334155'; const RULE = '#e2e8f0'; const BOX = '#cbd5e1';
@@ -204,9 +204,9 @@ const downloadAuditOrderPdf = async (req, res) => {
   const issuedBy = assignment?.assignedBy?.name || assignment?.assignedBy?.email;
   const X = 58; const W = 479; const TOP = 40;
 
-  // Header: HAMS left, form reference right, heavy rule underneath
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text('HAMS', X, 58);
-  doc.fillColor(MUTED).font('Helvetica').fontSize(8.5).text('Hospital Audit Management System', X, 80);
+  // Header: AMS left, form reference right, heavy rule underneath
+  doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text('AMS', X, 58);
+  doc.fillColor(MUTED).font('Helvetica').fontSize(8.5).text('Audit Management System', X, 80);
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text('FORM: AUDIT ASSIGNMENT ORDER', X, 60, { width: W, align: 'right' });
   doc.font('Helvetica').fontSize(9).text(`Assignment No.: ${assignment?.assignmentId || '-'}`, X, 73, { width: W, align: 'right' });
   doc.text(`Issued: ${fmtDateTime(assignment?.assignedAt || audit.createdAt)}`, X, 86, { width: W, align: 'right' });
@@ -253,13 +253,13 @@ const downloadAuditOrderPdf = async (req, res) => {
   y += 18;
   doc.moveTo(X, y).lineTo(X + W, y).lineWidth(0.75).strokeColor(BOX).stroke();
   y += 12;
-  const statement = `The team named above is hereby assigned to conduct the audit of the hospital mentioned in this order. The Team Lead${leadName ? `, ${leadName},` : ''} shall acknowledge this order in HAMS before the acknowledgement deadline, schedule the audit, and complete it in accordance with the instructions above by the target date.`;
+  const statement = `The team named above is hereby assigned to conduct the audit of the hospital mentioned in this order. The Team Lead${leadName ? `, ${leadName},` : ''} shall acknowledge this order in AMS before the acknowledgement deadline, schedule the audit, and complete it in accordance with the instructions above by the target date.`;
   doc.fillColor(INK).font('Helvetica').fontSize(10).text(statement, X, y, { width: W, lineGap: 3 });
   y += doc.heightOfString(statement, { width: W, lineGap: 3 }) + 46;
 
   // Signature lines
   const acceptedAt = assignment?.acknowledgedAt;
-  [[`Issued by: ${issuedBy || 'HAMS Administrator'}`, fmtDateTime(assignment?.assignedAt)], ['Team Lead acknowledgement:', acceptedAt ? fmtDateTime(acceptedAt) : 'Pending acceptance']].forEach(([line1, line2], col) => {
+  [[`Issued by: ${issuedBy || 'AMS Administrator'}`, fmtDateTime(assignment?.assignedAt)], ['Team Lead acknowledgement:', acceptedAt ? fmtDateTime(acceptedAt) : 'Pending acceptance']].forEach(([line1, line2], col) => {
     const cx = X + col * (COL + GAP);
     doc.moveTo(cx, y).lineTo(cx + COL, y).lineWidth(0.75).strokeColor('#64748b').stroke();
     doc.fillColor(INK).font('Helvetica').fontSize(8.5).text(line1, cx, y + 5, { width: COL });
@@ -267,7 +267,7 @@ const downloadAuditOrderPdf = async (req, res) => {
   });
   y = doc.y + 24;
 
-  doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(8).text('System-generated audit assignment order · Hospital Audit Management System (HAMS)', X, y, { width: W, align: 'center' });
+  doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(8).text('System-generated audit assignment order · Audit Management System (AMS)', X, y, { width: W, align: 'center' });
 
   // Outer frame around the whole form
   doc.rect(TOP, TOP, 595 - TOP * 2, doc.y + 18 - TOP).lineWidth(2).strokeColor(FRAME).stroke();

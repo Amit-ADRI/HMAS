@@ -41,8 +41,8 @@ export function AdminSidebar() {
   return (
     <aside className="rail">
       <div className="rail-brand">
-        HAMS
-        <span>Hospital Audit Management</span>
+        AMS
+        <span>Audit Management System</span>
       </div>
 
       <nav className="rail-nav">

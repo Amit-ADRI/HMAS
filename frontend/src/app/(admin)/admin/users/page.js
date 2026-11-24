@@ -185,7 +185,7 @@ export default function UsersPage() {
               <Label>Email Address *</Label>
               <Input
                 type="email"
-                placeholder="email@hmas.gov.in"
+                placeholder="name@example.gov.in"
                 value={form.email}
                 onChange={(e) => setForm((p) => ({ ...p, email: e.target.value }))}
               />

@@ -1,7 +1,7 @@
 {
-  "name": "hmas-backend",
+  "name": "ams-backend",
   "version": "1.0.0",
-  "description": "Hospital Audit Management System - Backend API",
+  "description": "Audit Management System - Backend API",
   "main": "server.js",
   "scripts": {
     "dev": "nodemon server.js",

@@ -3,8 +3,8 @@ import { AuthProvider } from '@/context/AuthContext';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata = {
-  title: 'HAMS - Hospital Audit Management System',
-  description: 'Hospital Audit Management System',
+  title: 'AMS - Audit Management System',
+  description: 'Audit Management System',
 };
 
 export default function RootLayout({ children }) {

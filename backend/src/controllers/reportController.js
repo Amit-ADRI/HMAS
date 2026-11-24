@@ -30,13 +30,13 @@ const downloadReportPdf = async (req, res) => {
   ]);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${audit.auditNumber.replace(/[^a-z0-9-_]/gi, '_')}.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Audit Report ${audit.auditNumber}`, Author: 'HAMS' } });
+  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Audit Report ${audit.auditNumber}`, Author: 'AMS' } });
   doc.pipe(res);
   const pageWidth = doc.page.width - 96;
   const addHeader = () => {
     doc.rect(48, 42, pageWidth, 54).fill('#1e3a8a');
     doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(18).text('HOSPITAL AUDIT REPORT', 64, 57);
-    doc.font('Helvetica').fontSize(9).text('Hospital Audit Management System (HAMS)', 64, 79);
+    doc.font('Helvetica').fontSize(9).text('Audit Management System (AMS)', 64, 79);
     doc.fillColor('#334155').font('Helvetica-Bold').fontSize(10).text(audit.auditNumber, 400, 62, { width: 130, align: 'right' });
     doc.y = 116;
   };
@@ -70,10 +70,10 @@ const downloadReportPdf = async (req, res) => {
   findings.forEach((finding, index) => { needSpace(66); const color = finding.severity === 'Critical' ? '#b91c1c' : finding.severity === 'High' ? '#c2410c' : '#1d4ed8'; doc.roundedRect(48, doc.y, 499, 54, 4).fill('#f8fafc'); doc.fillColor(color).font('Helvetica-Bold').fontSize(9).text(`${index + 1}. ${finding.severity} — ${finding.category}`, 60, doc.y + 10); doc.fillColor('#0f172a').font('Helvetica').fontSize(9).text(finding.observation || '-', 60, doc.y + 23, { width: 470, height: 15 }); if (finding.recommendation) doc.fillColor('#475569').fontSize(8).text(`Recommendation: ${finding.recommendation}`, 60, doc.y + 37, { width: 470 }); doc.y += 60; });
   section(`Evidence Register (${evidence.length})`);
   if (!evidence.length) doc.fillColor('#64748b').font('Helvetica').fontSize(10).text('No evidence files were uploaded.');
-  evidence.forEach((item, index) => { needSpace(190); doc.fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(10).text(`${index + 1}. ${item.originalName || 'Evidence file'}`); doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`${item.fileType || 'file'}  •  ${item.uploadedAt ? new Date(item.uploadedAt).toLocaleString('en-IN') : '-'}${item.description ? `  •  ${item.description}` : ''}`); const imagePath = item.storageKey ? path.join(__dirname, '../../..', item.storageKey) : null; if (imagePath && /^image\/(jpeg|png)$/i.test(item.fileType || '') && fs.existsSync(imagePath)) { try { doc.moveDown(0.5); doc.image(imagePath, { fit: [360, 145], align: 'center' }); doc.moveDown(0.5); } catch { doc.fillColor('#64748b').fontSize(8).text('Image preview could not be embedded; file remains available in HAMS.'); } } else { doc.moveDown(0.5); doc.fillColor('#64748b').fontSize(8).text('Preview unavailable for this file type. Download the file from the Evidence section in HAMS.'); doc.moveDown(0.5); } });
+  evidence.forEach((item, index) => { needSpace(190); doc.fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(10).text(`${index + 1}. ${item.originalName || 'Evidence file'}`); doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`${item.fileType || 'file'}  •  ${item.uploadedAt ? new Date(item.uploadedAt).toLocaleString('en-IN') : '-'}${item.description ? `  •  ${item.description}` : ''}`); const imagePath = item.storageKey ? path.join(__dirname, '../../..', item.storageKey) : null; if (imagePath && /^image\/(jpeg|png)$/i.test(item.fileType || '') && fs.existsSync(imagePath)) { try { doc.moveDown(0.5); doc.image(imagePath, { fit: [360, 145], align: 'center' }); doc.moveDown(0.5); } catch { doc.fillColor('#64748b').fontSize(8).text('Image preview could not be embedded; file remains available in AMS.'); } } else { doc.moveDown(0.5); doc.fillColor('#64748b').fontSize(8).text('Preview unavailable for this file type. Download the file from the Evidence section in AMS.'); doc.moveDown(0.5); } });
   */
   const range = doc.bufferedPageRange();
-  for (let index = 0; index < range.count; index += 1) { doc.switchToPage(index); doc.fillColor('#64748b').font('Helvetica').fontSize(8).text(`HAMS • ${audit.auditNumber} • Page ${index + 1} of ${range.count}`, 48, 800, { width: pageWidth, align: 'center' }); }
+  for (let index = 0; index < range.count; index += 1) { doc.switchToPage(index); doc.fillColor('#64748b').font('Helvetica').fontSize(8).text(`AMS • ${audit.auditNumber} • Page ${index + 1} of ${range.count}`, 48, 800, { width: pageWidth, align: 'center' }); }
   doc.end();
 };
 

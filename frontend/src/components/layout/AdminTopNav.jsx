@@ -23,7 +23,7 @@ const BREADCRUMBS = {
 export function AdminTopNav() {
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
-  const title = BREADCRUMBS[pathname] || 'HAMS';
+  const title = BREADCRUMBS[pathname] || 'AMS';
 
   useEffect(() => {
     api.get('/v1/notifications/unread-count')

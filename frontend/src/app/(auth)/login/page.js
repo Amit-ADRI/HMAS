@@ -110,9 +110,9 @@ export default function LoginPage() {
           <div style={{
             fontFamily: "'Source Serif 4', serif", fontSize: 32, fontWeight: 700,
             color: 'var(--teal-deep)', letterSpacing: '-0.02em',
-          }}>HAMS</div>
+          }}>AMS</div>
           <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 4, letterSpacing: '0.04em' }}>
-            Hospital Audit Management System
+            Audit Management System
           </div>
         </div>
 

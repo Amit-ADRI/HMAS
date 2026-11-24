@@ -53,8 +53,8 @@ function AcceptanceForm({ assignment, audit, hospital }) {
     <section className="print-document rounded-lg border-2 border-slate-700 bg-white p-6 text-sm text-slate-900">
       <div className="mb-5 flex items-start justify-between border-b-2 border-slate-700 pb-4">
         <div>
-          <p className="text-lg font-bold tracking-wide">HAMS</p>
-          <p className="text-xs text-slate-600">Hospital Audit Management System</p>
+          <p className="text-lg font-bold tracking-wide">AMS</p>
+          <p className="text-xs text-slate-600">Audit Management System</p>
         </div>
         <div className="text-right text-xs">
           <p className="font-semibold">FORM: AUDIT ASSIGNMENT ACCEPTANCE</p>

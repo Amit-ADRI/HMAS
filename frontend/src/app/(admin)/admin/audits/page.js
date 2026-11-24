@@ -62,7 +62,7 @@ export default function AuditsPage() {
   const exportCsv = () => {
     const rows = [['Audit Number', 'Hospital', 'District', 'Status', 'Team', 'Target Date'], ...audits.map((audit) => [audit.auditNumber, audit.hospital?.facilityName, audit.hospital?.district, audit.status, audit.currentAssignment?.team?.teamName, formatDate(audit.targetDate)])];
     const blob = new Blob([rows.map((row) => row.map(csvValue).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
-    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `hmas-audits-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
+    const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `ams-audits-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
   };
 
   return (
