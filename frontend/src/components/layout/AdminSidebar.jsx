@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { activeHref } from './navMatch';
+import { useMobileNav } from './MobileNav';
 import {
   LayoutDashboard, Building2, ClipboardList, Users,
   BarChart3, Bell, Settings, ScrollText, UserCog, GitBranch
@@ -36,10 +38,13 @@ export function AdminSidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
 
-  const isActive = (href) => pathname === href || pathname.startsWith(href + '/');
+  const { open } = useMobileNav();
+  const allHrefs = nav.flatMap((item) => (item.children ? item.children.map((c) => c.href) : [item.href]));
+  const current = activeHref(pathname, allHrefs);
+  const isActive = (href) => href === current;
 
   return (
-    <aside className="rail">
+    <aside className={`rail ${open ? 'open' : ''}`}>
       <div className="rail-brand">
         AO BSSS
         <span>Audit Management System</span>

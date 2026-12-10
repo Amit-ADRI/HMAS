@@ -1,5 +1,5 @@
 'use client';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -11,7 +11,22 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/components/ui/use-toast';
 import { formatDateTime } from '@/lib/utils';
 import { useAutoRefresh } from '@/hooks/useAutoRefresh';
-import { Bell, CheckCheck, Circle } from 'lucide-react';
+import { Bell, CheckCheck, ChevronRight, Circle } from 'lucide-react';
+
+// Readable names for notification types (anything else is shown in sentence case).
+const TYPE_LABELS = {
+  NEW_ASSIGNMENT: 'New assignment',
+  ASSIGNMENT_CANCELLED: 'Assignment cancelled',
+  REASSIGNMENT_REQUESTED: 'Reassignment requested',
+  REASSIGNMENT_APPROVED: 'Reassigned',
+  REPORT_SUBMITTED: 'Report submitted',
+  REPORT_RETURNED: 'Report returned',
+  REPORT_APPROVED: 'Report approved',
+  AUDIT_ON_HOLD: 'Audit on hold',
+};
+const typeLabel = (type) => TYPE_LABELS[type] || String(type).replace(/_/g, ' ').toLowerCase().replace(/^./, (c) => c.toUpperCase());
+// Where a notification leads, if anywhere.
+const targetHref = (n) => n.relatedEntityId && ({ Assignment: `/team/assignments/${n.relatedEntityId}`, Audit: `/team/audits/${n.relatedEntityId}` })[n.relatedEntity];
 
 export default function TeamNotificationsPage() {
   const [notifications, setNotifications] = useState([]);
@@ -20,13 +35,17 @@ export default function TeamNotificationsPage() {
   const [filter, setFilter] = useState('all');
   const { toast } = useToast();
   const router = useRouter();
+  // Spinner only on first load / filter change; background refreshes update in place.
+  const shownFilter = useRef(null);
 
   const fetchNotifications = useCallback(async () => {
-    setLoading(true);
+    if (shownFilter.current !== filter) setLoading(true);
     try {
       const params = filter === 'unread' ? '?isRead=false' : '';
       const res = await api.get(`/v1/notifications${params}`);
       setNotifications(res.notifications || []);
+      setError('');
+      shownFilter.current = filter;
     } catch (err) {
       setError(err.message);
     } finally {
@@ -57,8 +76,8 @@ export default function TeamNotificationsPage() {
   const openNotification = async (notification) => {
     const id = notification._id || notification.id;
     if (!notification.isRead && !notification.read) await markRead(id);
-    if (notification.relatedEntity === 'Assignment') router.push(`/team/assignments/${notification.relatedEntityId}`);
-    if (notification.relatedEntity === 'Audit') router.push(`/team/audits/${notification.relatedEntityId}`);
+    const href = targetHref(notification);
+    if (href) router.push(href);
   };
 
   return (
@@ -76,15 +95,15 @@ export default function TeamNotificationsPage() {
           <button
             key={f}
             onClick={() => setFilter(f)}
-            className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${
+            className={`px-4 py-2 rounded-[3px] border text-sm font-medium transition-colors ${
               filter === f
-                ? 'bg-indigo-600 text-white'
-                : 'bg-white text-gray-600 hover:bg-gray-100 border border-gray-200'
+                ? 'border-[var(--teal-deep)] bg-[var(--teal-deep)] text-white'
+                : 'border-[var(--line)] bg-[var(--white)] text-[var(--ink-soft)] hover:bg-[var(--paper)]'
             }`}
           >
             {f === 'all' ? 'All' : 'Unread'}
             {f === 'unread' && unreadCount > 0 && (
-              <span className="ml-2 bg-red-500 text-white text-xs rounded-full px-1.5 py-0.5">{unreadCount}</span>
+              <span className="ml-2 rounded-full bg-[var(--rose)] px-1.5 py-0.5 text-xs text-white">{unreadCount}</span>
             )}
           </button>
         ))}
@@ -101,19 +120,20 @@ export default function TeamNotificationsPage() {
           {notifications.map((n) => {
             const nId = n._id || n.id;
             const isRead = n.isRead || n.read;
+            const href = targetHref(n);
             return (
               <Card
                 key={nId}
-                className={`cursor-pointer transition-colors ${!isRead ? 'border-indigo-200 bg-indigo-50/50' : ''}`}
+                className={`!mb-0 !p-0 transition-colors ${href || !isRead ? 'cursor-pointer hover:bg-[var(--paper)]' : ''} ${!isRead ? 'border-l-[3px] !border-l-[var(--teal)]' : ''}`}
                 onClick={() => openNotification(n)}
               >
-                <CardContent className="flex items-start gap-4 py-4">
-                  <div className={`mt-1 flex-shrink-0 ${!isRead ? 'text-indigo-600' : 'text-gray-300'}`}>
+                <CardContent className="flex items-start gap-3 px-4 py-3">
+                  <div className={`mt-1 flex-shrink-0 ${!isRead ? 'text-[var(--teal)]' : 'text-gray-300'}`}>
                     <Circle className={`w-3 h-3 ${!isRead ? 'fill-current' : ''}`} />
                   </div>
                   <div className="flex-1 min-w-0">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
+                    <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+                      <div className="min-w-0 flex-1">
                         <p className={`text-sm ${!isRead ? 'font-semibold text-gray-900' : 'font-medium text-gray-700'}`}>
                           {n.title || n.message}
                         </p>
@@ -121,12 +141,13 @@ export default function TeamNotificationsPage() {
                           <p className="text-xs text-gray-500 mt-0.5">{n.message}</p>
                         )}
                         {n.type && (
-                          <Badge variant="outline" className="mt-1.5 text-xs">{n.type.replace(/_/g, ' ')}</Badge>
+                          <Badge variant="outline" className="mt-1.5 text-xs font-normal">{typeLabel(n.type)}</Badge>
                         )}
                       </div>
-                      <div className="text-right flex-shrink-0">
-                        <p className="text-xs text-gray-400">{formatDateTime(n.createdAt)}</p>
-                        {!isRead && <Badge className="mt-1 bg-indigo-100 text-indigo-700 border-0 text-xs">New</Badge>}
+                      <div className="flex flex-shrink-0 items-center gap-2">
+                        {!isRead && <Badge className="border-0 bg-[#e3f0eb] text-xs text-[var(--teal-deep)]">New</Badge>}
+                        <p className="text-xs text-[var(--ink-soft)]">{formatDateTime(n.createdAt)}</p>
+                        {href && <ChevronRight className="h-4 w-4 text-[var(--ink-soft)]" />}
                       </div>
                     </div>
                   </div>

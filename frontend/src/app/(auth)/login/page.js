@@ -218,7 +218,8 @@ export default function LoginPage() {
           </div>
         </div>
 
-        {/* Quick login (dev mode) */}
+        {/* Quick login: development only. It shows passwords, so production builds (Docker) never render it. */}
+        {process.env.NODE_ENV !== 'production' && (
         <div style={{ marginTop: 24 }}>
           <div style={{ fontSize: 11, color: 'var(--ink-soft)', textTransform: 'uppercase', letterSpacing: '0.06em', fontWeight: 600, marginBottom: 8, textAlign: 'center' }}>
             Quick login (dev)
@@ -255,6 +256,7 @@ export default function LoginPage() {
             })}
           </div>
         </div>
+        )}
 
         <p style={{ textAlign: 'center', fontSize: 11.5, color: 'var(--ink-soft)', marginTop: 20, opacity: 0.7 }}>
           Bihar Health Audit Programme · Government of Bihar

@@ -283,7 +283,10 @@ function ReportsExplorer() {
           <div style={{ fontSize: 13, color: 'var(--ink-soft)', marginTop: 4 }}>{filtered ? 'Try widening the date range or removing a filter.' : 'Reports appear here as soon as a team lead submits the final report.'}</div>
           {filtered && <Button size="sm" variant="outline" className="mt-4" onClick={clearAll}>Clear all filters</Button>}
         </div>
-          : <div style={{ overflowX: 'auto', opacity: loading ? 0.6 : 1, transition: 'opacity 0.15s' }}>
+          : <div className="rx-results-scroll" style={{ overflowX: 'auto', opacity: loading ? 0.6 : 1, transition: 'opacity 0.15s' }}>
+            {/* Inside a horizontal scroll box a sticky header's 52px offset is measured from the box,
+                which pushed the header down over the first row. Pin it to the top of the box instead. */}
+            <style>{'.rx-results-scroll .rx-table th { top: 0; }'}</style>
             <table className="rx-table">
               <thead><tr>
                 <SortHeader label="Submitted" field="submittedAt" sortBy={sortBy} sortOrder={sortOrder} onSort={onSort} />

@@ -133,7 +133,7 @@ export default function UsersPage() {
                     <TableCell className="font-mono text-xs">{user.userId || '-'}</TableCell>
                     <TableCell className="text-sm">{user.email}</TableCell>
                     <TableCell>
-                      <Badge variant={user.role === 'ADMIN' ? 'default' : 'secondary'}>{user.role}</Badge>
+                      <Badge variant={user.role === 'ADMIN' ? 'default' : 'secondary'}>{user.role === 'ADMIN' ? 'Admin' : user.role === 'TEAM_LEAD' ? 'Team Lead' : user.role}</Badge>
                     </TableCell>
                     <TableCell>
                       <Badge className={user.isActive !== false ? 'bg-green-100 text-green-700 border-0 px-2 py-1' : 'bg-gray-100 text-gray-600 border-0'}>
@@ -206,7 +206,7 @@ export default function UsersPage() {
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  {ROLES.map((r) => <SelectItem key={r} value={r}>{r.replace('_', ' ')}</SelectItem>)}
+                  {ROLES.map((r) => <SelectItem key={r} value={r}>{r === 'ADMIN' ? 'Admin' : 'Team Lead'}</SelectItem>)}
                 </SelectContent>
               </Select>
             </div>

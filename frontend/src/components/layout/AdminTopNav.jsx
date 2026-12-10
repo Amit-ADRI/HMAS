@@ -3,27 +3,13 @@ import { useState, useEffect } from 'react';
 import { usePathname } from 'next/navigation';
 import { Bell } from 'lucide-react';
 import { api } from '@/lib/api';
-
-const BREADCRUMBS = {
-  '/admin/dashboard': 'Dashboard',
-  '/admin/hospitals': 'Hospitals',
-  '/admin/hospitals/import': 'Import Hospitals',
-  '/admin/audits': 'Audits',
-  '/admin/audits/create': 'Create Audit',
-  '/admin/assignments': 'Assignments',
-  '/admin/reassignments': 'Reassignments',
-  '/admin/teams': 'Teams',
-  '/admin/reports': 'Reports',
-  '/admin/notifications': 'Notifications',
-  '/admin/users': 'Users',
-  '/admin/settings': 'Settings',
-  '/admin/audit-logs': 'Audit Logs',
-};
+import { adminTitle } from './navMatch';
+import { MenuButton } from './MobileNav';
 
 export function AdminTopNav() {
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
-  const title = BREADCRUMBS[pathname] || 'AO BSSS';
+  const title = adminTitle(pathname);
 
   useEffect(() => {
     api.get('/v1/notifications/unread-count')
@@ -33,7 +19,10 @@ export function AdminTopNav() {
 
   return (
     <div className="topnav">
-      <span style={{ fontSize: 14, color: 'var(--ink-soft)' }}>{title}</span>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+        <MenuButton />
+        <span className="topnav-title">{title}</span>
+      </div>
       <div style={{ display: 'flex', alignItems: 'center', gap: 16 }}>
         <a href="/admin/notifications" style={{ position: 'relative', color: 'var(--ink-soft)', display: 'flex' }}>
           <Bell size={18} />

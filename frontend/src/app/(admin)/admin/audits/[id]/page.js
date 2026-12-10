@@ -115,7 +115,7 @@ export default function AuditDetailPage() {
         </TabsList>
 
         <TabsContent value="details">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 [&>*]:!mb-0">
             <Card>
               <CardHeader><CardTitle className="text-base">Audit Information</CardTitle></CardHeader>
               <CardContent>
@@ -150,7 +150,7 @@ export default function AuditDetailPage() {
 
         <TabsContent value="assignment">
           {currentAssignment ? (
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+            <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 [&>*]:!mb-0">
               <Card>
                 <CardHeader><CardTitle className="text-base">Assignment Details</CardTitle></CardHeader>
                 <CardContent>

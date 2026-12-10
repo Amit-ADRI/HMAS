@@ -33,7 +33,12 @@ export default function TeamsPage() {
         api.get('/v1/teams?withWorkload=true'),
         api.get('/v1/users?role=TEAM_LEAD&limit=100'),
       ]);
-      setTeams(tRes.teams || []);
+      // Named teams first (alphabetical), then numbered teams T-01, T-02 … in order.
+      setTeams([...(tRes.teams || [])].sort((a, b) => {
+        const na = /^T-\d+$/i.test(a.teamName || ''); const nb = /^T-\d+$/i.test(b.teamName || '');
+        if (na !== nb) return na ? 1 : -1;
+        return String(a.teamName || '').localeCompare(String(b.teamName || ''), 'en', { numeric: true });
+      }));
       setUsers(uRes.users || []);
     } catch (err) {
       setError(err.message);

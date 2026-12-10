@@ -156,6 +156,7 @@ const getAdminDashboard = async (req, res) => {
         _id: team._id,
         teamName: team.teamName,
         teamLeadName: team.teamLead?.name || team.teamLeadEmail || '—',
+        teamLeadEmail: team.teamLead?.email || team.teamLeadEmail || '',
         activeCount,
         upcomingCount,
         completionRate,

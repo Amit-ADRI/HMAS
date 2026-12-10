@@ -85,25 +85,18 @@ export default function TeamDetailPage() {
       </PageHeader>
 
       {/* Stats row */}
-      <div className="grid grid-cols-3 gap-4 mb-6">
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-gray-500">Members</p>
-            <p className="text-2xl font-bold">{members.length}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-gray-500">Active Audits</p>
-            <p className="text-2xl font-bold text-purple-600">{team.activeAssignments || 0}</p>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardContent className="p-4">
-            <p className="text-sm text-gray-500">Total Assignments</p>
-            <p className="text-2xl font-bold">{assignments.length}</p>
-          </CardContent>
-        </Card>
+      {/* Same tile style as the admin dashboard */}
+      <div className="tiles" style={{ gridTemplateColumns: 'repeat(3, 1fr)', marginBottom: 24 }}>
+        {[
+          ['Members', members.length],
+          ['Active audits', team.activeAssignments || 0],
+          ['Total assignments', assignments.length],
+        ].map(([label, value]) => (
+          <div key={label} className="tile">
+            <div className="num">{value}</div>
+            <div className="lbl">{label}</div>
+          </div>
+        ))}
       </div>
 
       <Tabs defaultValue="info">
@@ -113,7 +106,7 @@ export default function TeamDetailPage() {
         </TabsList>
 
         <TabsContent value="info">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 [&>*]:!mb-0">
             <Card>
               <CardHeader><CardTitle className="text-base">Team Information</CardTitle></CardHeader>
               <CardContent className="space-y-3 text-sm">

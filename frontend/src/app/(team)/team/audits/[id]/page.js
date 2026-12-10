@@ -12,7 +12,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Textarea } from '@/components/ui/textarea';
 import { useToast } from '@/components/ui/use-toast';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { formatDateTime } from '@/lib/utils';
+import { formatDate, formatDateTime } from '@/lib/utils';
 import { ArrowLeft, CheckCircle, Send, ShieldAlert, ShieldCheck, Loader2, Download, FileText, Upload, File, Lock } from 'lucide-react';
 
 export default function TeamAuditPage() {
@@ -36,9 +36,20 @@ export default function TeamAuditPage() {
   const canUpload = ['IN_PROGRESS', 'COMPLETED'].includes(audit.status);
   const submittedAt = audit.report?.submittedAt || audit.report?.versions?.[audit.report.currentVersion - 1]?.submittedAt;
 
+  // Key facts shown at the top in every state, so a submitted audit is not just a lock notice.
+  const summary = [
+    ['Hospital', audit.hospital?.facilityName],
+    ['Facility ID', audit.hospital?.facilityId],
+    ['District', audit.hospital?.district],
+    ['Audit type', audit.auditType],
+    ['Target assigned', audit.targetDate ? formatDate(audit.targetDate) : null],
+    ...(isSubmitted ? [['Submitted on', submittedAt ? formatDateTime(submittedAt) : null]] : []),
+    ['Result', assessed ? (audit.isSuspicious ? 'Suspicious' : 'Genuine') : 'Not assessed yet'],
+  ];
+
   return <div>
     <PageHeader title={`Audit: ${audit.auditNumber}`} description={audit.hospital?.facilityName}>
-      <div className="flex gap-2">
+      <div className="flex flex-wrap gap-2">
         <Button variant="outline" size="sm" onClick={() => downloadPdf(`/v1/audits/${id}/order-pdf`, 'audit-order')}><Download className="mr-2 h-4 w-4" />Audit Order</Button>
         <Link href="/team/audits"><Button variant="outline" size="sm"><ArrowLeft className="mr-2 h-4 w-4" />Back</Button></Link>
       </div>
@@ -46,12 +57,20 @@ export default function TeamAuditPage() {
 
     <Card>
       <CardHeader>
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
           <CardTitle className="text-base">Same-day Audit Assessment</CardTitle>
           <StatusBadge status={audit.status} />
         </div>
       </CardHeader>
       <CardContent className="space-y-5">
+        <dl className="grid grid-cols-1 gap-x-6 gap-y-2 rounded-[3px] border border-[var(--line)] bg-[var(--paper)] p-4 text-sm sm:grid-cols-2 lg:grid-cols-3">
+          {summary.map(([label, value]) => (
+            <div key={label} className="min-w-0">
+              <dt className="text-xs text-[var(--ink-soft)]">{label}</dt>
+              <dd className={`truncate font-medium ${label === 'Result' && assessed ? (audit.isSuspicious ? 'text-[var(--rose)]' : 'text-[var(--teal-deep)]') : 'text-[var(--ink)]'}`} title={value || ''}>{value || '-'}</dd>
+            </div>
+          ))}
+        </dl>
         {isSubmitted ? (
           <div className="flex items-start gap-3 rounded border border-slate-300 bg-slate-50 p-4 text-sm text-slate-800">
             <Lock className="mt-0.5 h-4 w-4 flex-shrink-0" />
@@ -80,7 +99,7 @@ export default function TeamAuditPage() {
         )}
 
         {(canUpload || uploadedFile) && <div style={{ border: '1px solid var(--line)', borderRadius: 3, padding: 16 }}>
-          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: uploadedFile ? 10 : 0 }}>
+          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, marginBottom: uploadedFile ? 10 : 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}><Upload size={16} style={{ color: 'var(--ink-soft)' }} /><span style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)' }}>Audit Report File</span></div>
             {canUpload && <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12.5, fontWeight: 600, color: 'var(--teal-deep)', cursor: 'pointer', padding: '6px 12px', border: '1px solid var(--line)', borderRadius: 3, background: 'var(--white)' }}><Upload size={13} />{uploading ? 'Uploading…' : uploadedFile ? 'Replace file' : 'Upload PDF / Excel'}<input type="file" accept=".pdf,.xlsx,.xls,.doc,.docx" onChange={handleUploadReport} style={{ display: 'none' }} disabled={uploading} /></label>}
           </div>
@@ -88,7 +107,7 @@ export default function TeamAuditPage() {
         </div>}
 
         {editable && <Button className="w-full" onClick={complete} disabled={saving || !assessed}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <CheckCircle className="mr-2 h-4 w-4" />}Complete Audit</Button>}
-        {audit.status === 'COMPLETED' && <Button className="w-full bg-indigo-600 hover:bg-indigo-700" onClick={() => setConfirmOpen(true)} disabled={saving}><Send className="mr-2 h-4 w-4" />Submit Final Report</Button>}
+        {audit.status === 'COMPLETED' && <Button className="w-full" onClick={() => setConfirmOpen(true)} disabled={saving}><Send className="mr-2 h-4 w-4" />Submit Final Report</Button>}
         {['COMPLETED', 'SUBMITTED'].includes(audit.status) && <Button variant="outline" className="w-full" onClick={() => downloadPdf(`/v1/reports/${id}/pdf`, 'report')}><FileText className="mr-2 h-4 w-4" />Download PDF Report</Button>}
       </CardContent>
     </Card>
@@ -107,7 +126,7 @@ export default function TeamAuditPage() {
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => setConfirmOpen(false)} disabled={saving}>Go back</Button>
-          <Button className="bg-indigo-600 hover:bg-indigo-700" onClick={submit} disabled={saving}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Submit &amp; lock</Button>
+          <Button onClick={submit} disabled={saving}>{saving ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Lock className="mr-2 h-4 w-4" />}Submit &amp; lock</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

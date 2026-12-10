@@ -12,6 +12,15 @@ import { Badge } from '@/components/ui/badge';
 import { formatDateTime } from '@/lib/utils';
 import { ScrollText, ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
 
+// Human-readable labels for stored codes (e.g. TEAM_LEAD -> Team Lead, USER_LOGIN -> User login).
+const ROLE_LABELS = { ADMIN: 'Admin', TEAM_LEAD: 'Team Lead' };
+const roleLabel = (role) => ROLE_LABELS[role] || role || '-';
+const actionLabel = (action) => {
+  if (!action) return '-';
+  const text = String(action).replace(/_/g, ' ').toLowerCase();
+  return text.charAt(0).toUpperCase() + text.slice(1);
+};
+
 const ACTION_COLORS = {
   CREATE: 'bg-green-100 text-green-700',
   UPDATE: 'bg-blue-100 text-blue-700',
@@ -141,11 +150,11 @@ export default function AuditLogsPage() {
                     </TableCell>
                     <TableCell className="text-sm font-medium">{log.userId?.name || log.user?.name || log.userName || '-'}</TableCell>
                     <TableCell>
-                      <Badge variant="outline" className="text-xs">{log.userRole || log.userId?.role || log.user?.role || '-'}</Badge>
+                      <Badge variant="outline" className="text-xs">{roleLabel(log.userRole || log.userId?.role || log.user?.role)}</Badge>
                     </TableCell>
                     <TableCell>
-                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium ${actionColor}`}>
-                        {log.action}
+                      <span className={`px-2 py-0.5 rounded-full text-xs font-medium whitespace-nowrap ${actionColor}`} title={log.action}>
+                        {actionLabel(log.action)}
                       </span>
                     </TableCell>
                     <TableCell className="text-sm">{log.entity || '-'}</TableCell>

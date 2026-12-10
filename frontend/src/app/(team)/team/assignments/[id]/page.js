@@ -18,7 +18,7 @@ import { ArrowLeft, CheckCircle, Play, Loader2, Printer, Download } from 'lucide
 function InfoRow({ label, value }) {
   return (
     <div className="flex gap-2 py-1.5 border-b border-gray-50 last:border-0">
-      <span className="text-sm text-gray-500 w-40 flex-shrink-0">{label}:</span>
+      <span className="text-sm text-gray-500 w-32 sm:w-40 flex-shrink-0">{label}:</span>
       <span className="text-sm font-medium text-gray-900">{value || '-'}</span>
     </div>
   );
@@ -174,14 +174,14 @@ export default function AssignmentDetailPage() {
       </PageHeader>
 
       {/* Status & Actions */}
-      <div className="flex items-center gap-4 mb-6 p-4 bg-white rounded-lg border border-gray-200">
+      <div className="flex flex-wrap items-center gap-3 mb-6 p-4 bg-[var(--white)] rounded-[3px] border border-[var(--line)]">
         {/* A moved/cancelled assignment shows its own status, not the audit's new one. */}
         <StatusBadge status={['REASSIGNED', 'CANCELLED'].includes(status) ? status : (audit.status || status)} />
         {isOnHold && <span className="text-sm text-amber-700">On hold by the administrator. No action is possible until it is resumed.</span>}
         {status === 'REASSIGNED' && <span className="text-sm text-gray-600">This audit was moved to another team.</span>}
-        <div className="ml-auto flex items-center gap-2">
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           {isPending && (
-            <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => setAcceptOpen(true)}>
+            <Button size="sm" onClick={() => setAcceptOpen(true)}>
               <CheckCircle className="w-4 h-4 mr-2" />Accept
             </Button>
           )}
@@ -189,19 +189,19 @@ export default function AssignmentDetailPage() {
             <Button size="sm" variant="outline" onClick={downloadAuditOrder}><Download className="w-4 h-4 mr-2" />Audit Order PDF</Button>
           )}
           {canStart && (
-            <Button size="sm" className="bg-purple-600 hover:bg-purple-700" onClick={handleStartAudit} disabled={submitting}>
+            <Button size="sm" onClick={handleStartAudit} disabled={submitting}>
               {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <Play className="w-4 h-4 mr-2" />}
               Start Audit
             </Button>
           )}
           {isStarted && audit.status !== 'SUBMITTED' && (
-            <Link href={`/team/audits/${audit._id || audit.id}`}><Button size="sm" className="bg-purple-600 hover:bg-purple-700">Open audit</Button></Link>
+            <Link href={`/team/audits/${audit._id || audit.id}`}><Button size="sm">Open audit</Button></Link>
           )}
         </div>
       </div>
 
       {canStart && (
-        <div className="mb-6 rounded-lg border border-indigo-200 bg-indigo-50 p-4 text-sm text-indigo-800">
+        <div className="mb-6 rounded-[3px] border border-[var(--line)] bg-[#e9f2ee] p-4 text-sm text-[var(--teal-deep)]">
           Next step: press Start Audit when the team begins the audit at the hospital.
         </div>
       )}
@@ -216,9 +216,10 @@ export default function AssignmentDetailPage() {
         </Card>
       )}
 
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      {/* Hospital on the left; audit and assignment details stacked on the right (no empty gaps). */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 items-start">
         {/* Hospital Info */}
-        <Card>
+        <Card className="!mb-0">
           <CardHeader><CardTitle className="text-base">Hospital Information</CardTitle></CardHeader>
           <CardContent>
             <InfoRow label="Hospital Name" value={hospital.facilityName} />
@@ -233,8 +234,9 @@ export default function AssignmentDetailPage() {
           </CardContent>
         </Card>
 
+        <div className="space-y-6">
         {/* Audit Info */}
-        <Card>
+        <Card className="!mb-0">
           <CardHeader><CardTitle className="text-base">Audit Information</CardTitle></CardHeader>
           <CardContent>
             <InfoRow label="Audit Number" value={audit.auditNumber} />
@@ -246,7 +248,7 @@ export default function AssignmentDetailPage() {
         </Card>
 
         {/* Assignment Info */}
-        <Card>
+        <Card className="!mb-0">
           <CardHeader><CardTitle className="text-base">Assignment Details</CardTitle></CardHeader>
           <CardContent>
             <InfoRow label="Status" value={<StatusBadge status={status} />} />
@@ -255,7 +257,7 @@ export default function AssignmentDetailPage() {
             <InfoRow label="Acknowledged At" value={formatDateTime(assignment.acknowledgedAt)} />
           </CardContent>
         </Card>
-
+        </div>
       </div>
 
       {/* Accept Dialog */}
@@ -266,7 +268,7 @@ export default function AssignmentDetailPage() {
           <p className="text-sm text-gray-600">By accepting, you confirm the acknowledgement shown in this form. A printable copy will be saved on this assignment.</p>
           <DialogFooter>
             <Button variant="outline" onClick={() => setAcceptOpen(false)}>Cancel</Button>
-            <Button className="bg-green-600 hover:bg-green-700" onClick={handleAccept} disabled={submitting}>
+            <Button onClick={handleAccept} disabled={submitting}>
               {submitting ? <Loader2 className="w-4 h-4 mr-2 animate-spin" /> : <CheckCircle className="w-4 h-4 mr-2" />}
               Accept Assignment
             </Button>

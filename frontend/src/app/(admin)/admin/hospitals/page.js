@@ -2,7 +2,6 @@
 import { useState, useEffect, useCallback } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { StatusBadge } from '@/components/shared/StatusBadge';
 import { formatDate } from '@/lib/utils';
 import { Search, Upload, Plus } from 'lucide-react';
 
@@ -101,7 +100,7 @@ export default function HospitalsPage() {
       <div className="ledger">
         <div className="ledger-row head" style={{ gridTemplateColumns: '32px 140px 1fr 120px 60px 110px 80px' }}>
           <input type="checkbox" onChange={toggleAll} checked={selected.size === hospitals.length && hospitals.length > 0} />
-          <span>Facility ID</span><span>Hospital</span><span>District</span><span>Beds</span><span>Audit status</span><span></span>
+          <span>Facility ID</span><span>Hospital</span><span>District</span><span>Beds</span><span>Last audit</span><span></span>
         </div>
         {loading && <div className="empty-note">Loading...</div>}
         {!loading && hospitals.length === 0 && <div className="empty-note">No hospitals found.</div>}
@@ -115,7 +114,15 @@ export default function HospitalsPage() {
             </div>
             <span style={{ fontSize: 13.5 }}>{h.district}</span>
             <span className="tabnum">{h.totalBedStrength || '—'}</span>
-            <StatusBadge status={h.lastAuditResult || 'PLANNED'} />
+            {/* Result of the last submitted audit (set when a report is submitted); not a live audit status. */}
+            {h.lastAuditResult ? (
+              <div style={{ lineHeight: 1.3 }}>
+                <div style={{ fontSize: 13, fontWeight: 600, color: h.lastAuditResult === 'Suspicious' ? 'var(--rose)' : 'var(--teal-deep)' }}>{h.lastAuditResult}</div>
+                <div style={{ fontSize: 11.5, color: 'var(--ink-soft)' }}>{formatDate(h.lastAuditDate)}</div>
+              </div>
+            ) : (
+              <span style={{ fontSize: 12.5, color: 'var(--ink-soft)' }}>Never audited</span>
+            )}
             <div className="row-action">
               <Link href={`/admin/hospitals/${h._id}`} className="link-btn">
                 View

@@ -1,5 +1,6 @@
 'use client';
 import { useState, useEffect, useCallback } from 'react';
+import { useRouter } from 'next/navigation';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/shared/PageHeader';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
@@ -11,12 +12,22 @@ import { useToast } from '@/components/ui/use-toast';
 import { formatDateTime } from '@/lib/utils';
 import { Bell, CheckCheck, Circle } from 'lucide-react';
 
+// Where a notification leads. Report notifications store the report id, so open the
+// Reports page filtered to the audit number mentioned in the message.
+const notificationLink = (n) => {
+  const auditNumber = String(n.message || '').match(/AUD\/[A-Z0-9/]+/)?.[0];
+  if (n.relatedEntity === 'AuditReport') return auditNumber ? `/admin/reports?search=${encodeURIComponent(auditNumber)}` : '/admin/reports';
+  if (auditNumber) return `/admin/audits?search=${encodeURIComponent(auditNumber)}`;
+  return null;
+};
+
 export default function NotificationsPage() {
   const [notifications, setNotifications] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [filter, setFilter] = useState('all'); // 'all' | 'unread'
   const { toast } = useToast();
+  const router = useRouter();
 
   const fetchNotifications = useCallback(async () => {
     setLoading(true);
@@ -99,14 +110,15 @@ export default function NotificationsPage() {
           {notifications.map((n) => {
             const nId = n._id || n.id;
             const isRead = n.isRead || n.read;
+            const href = notificationLink(n);
             return (
               <Card
                 key={nId}
-                className={`transition-colors cursor-pointer ${!isRead ? 'border-primary/30 bg-primary/5' : ''}`}
-                onClick={() => !isRead && markRead(nId)}
+                className={`!mb-0 !px-4 !py-3 transition-colors cursor-pointer hover:bg-gray-50 ${!isRead ? 'border-primary/30 bg-primary/5' : ''}`}
+                onClick={() => { if (!isRead) markRead(nId); if (href) router.push(href); }}
               >
-                <CardContent className="flex items-start gap-4 py-4">
-                  <div className={`mt-1 flex-shrink-0 ${!isRead ? 'text-primary' : 'text-gray-300'}`}>
+                <CardContent className="flex items-start gap-3 p-0">
+                  <div className={`mt-1.5 flex-shrink-0 ${!isRead ? 'text-primary' : 'text-gray-300'}`}>
                     {!isRead ? <Circle className="w-3 h-3 fill-current" /> : <Circle className="w-3 h-3" />}
                   </div>
                   <div className="flex-1 min-w-0">
@@ -117,9 +129,6 @@ export default function NotificationsPage() {
                         </p>
                         {n.message && n.title && (
                           <p className="text-xs text-gray-500 mt-0.5">{n.message}</p>
-                        )}
-                        {n.type && (
-                          <Badge variant="outline" className="mt-1.5 text-xs">{n.type.replace(/_/g, ' ')}</Badge>
                         )}
                       </div>
                       <div className="text-right flex-shrink-0">

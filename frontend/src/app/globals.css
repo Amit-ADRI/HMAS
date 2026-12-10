@@ -217,10 +217,17 @@
 }
 
 /* ---- Stage (main content) ---- */
-.stage {
-  padding: 40px 48px 64px;
+.app-main {
+  display: flex;
+  flex-direction: column;
   min-height: 100vh;
+  min-width: 0; /* lets wide tables scroll inside the page instead of stretching it */
+}
+.stage {
+  flex: 1;
+  padding: 40px 48px 64px;
   background: var(--paper);
+  min-width: 0;
 }
 .stage-head {
   margin-bottom: 30px;
@@ -795,3 +802,106 @@ input[type="checkbox"] {
 .rx-kv dt { color: var(--ink-soft); }
 .rx-kv dd { margin: 0; color: var(--ink); word-break: break-word; }
 .rx-actions { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
+
+/* ---- Top bar title, hamburger and sidebar drawer ---- */
+.topnav-title {
+  font-size: 14px;
+  color: var(--ink-soft);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.menu-btn {
+  display: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin-left: -8px;
+  border: none;
+  background: transparent;
+  color: var(--teal-deep);
+  border-radius: 3px;
+  cursor: pointer;
+}
+.menu-btn:hover { background: var(--paper); }
+.rail-backdrop { display: none; }
+
+/* Status labels never break over two lines. */
+.status-dot { white-space: nowrap; }
+
+/* Page header: title on the left, actions top-aligned on the right, wrapping on narrow screens. */
+.page-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.page-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+/* ---- Tablet ---- */
+@media (max-width: 1200px) {
+  .stage { padding: 32px 28px 56px; }
+  .tiles-6, .tiles-8 { grid-template-columns: repeat(3, 1fr); }
+}
+
+/* ---- Phones and small tablets: sidebar becomes a drawer ---- */
+@media (max-width: 900px) {
+  .app-shell { grid-template-columns: 1fr; }
+  .rail {
+    position: fixed;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    width: 260px;
+    max-width: 82vw;
+    height: 100vh;
+    transform: translateX(-100%);
+    transition: transform 0.2s ease;
+    z-index: 60;
+    box-shadow: none;
+  }
+  .rail.open {
+    transform: translateX(0);
+    box-shadow: 0 0 40px rgba(0, 0, 0, 0.25);
+  }
+  .rail-backdrop {
+    display: block;
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.45);
+    z-index: 55;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s ease;
+  }
+  .rail-backdrop.open { opacity: 1; pointer-events: auto; }
+  .menu-btn { display: inline-flex; }
+  .topnav { padding: 0 16px; }
+  .stage { padding: 20px 16px 48px; }
+  .stage-head h1 { font-size: 23px !important; }
+  .page-head-actions { width: 100%; }
+  .tiles, .tiles-5, .tiles-6, .tiles-8 { grid-template-columns: repeat(2, 1fr); }
+  .tile { padding: 16px; }
+  .tile .num { font-size: 26px; }
+  .panel { padding: 18px 16px; }
+  /* Wide content scrolls sideways inside its own box rather than stretching the page. */
+  .ledger { overflow-x: auto; }
+  .overflow-auto > table { min-width: 640px; } /* shadcn tables scroll inside their wrapper */
+}
+
+@media (max-width: 480px) {
+  .stage { padding: 16px 12px 40px; }
+}
+
+/* Reports breakdown on phones: drop the bar and turnaround columns so the rows fit the screen. */
+@media (max-width: 640px) {
+  .rx-bd-row { grid-template-columns: minmax(0, 1fr) 56px 64px 56px; gap: 8px; padding: 8px 14px; }
+  .rx-bd-row > :nth-child(2), .rx-bd-row > :nth-child(6) { display: none; }
+}

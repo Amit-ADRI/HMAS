@@ -25,6 +25,49 @@ export function formatDateTime(date) {
   });
 }
 
+// Compact date for tables: "10 Dec 2026" (India time). Pages show the time on a second line if needed.
+export function formatDateShort(date) {
+  if (!date) return '-';
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return '-';
+  return d.toLocaleDateString('en-IN', { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kolkata' });
+}
+
+// Time only, e.g. "02:50 pm" (India time), for the second line under formatDateShort.
+export function formatTimeShort(date) {
+  if (!date) return '';
+  const d = new Date(date);
+  if (Number.isNaN(d.getTime())) return '';
+  return d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+}
+
+// Human labels for status codes, used by StatusBadge and anywhere a status is shown as text.
+export const STATUS_LABELS = {
+  PLANNED: 'Not assigned',
+  UNASSIGNED: 'Not assigned',
+  ASSIGNED: 'Assigned',
+  AWAITING_ACKNOWLEDGEMENT: 'Awaiting acceptance',
+  ACCEPTED: 'Accepted',
+  SCHEDULED: 'Accepted',
+  IN_PROGRESS: 'In progress',
+  COMPLETED: 'Ready to submit',
+  SUBMITTED: 'Submitted',
+  ON_HOLD: 'On hold',
+  CANCELLED: 'Cancelled',
+  PENDING: 'Pending',
+  REASSIGNED: 'Reassigned',
+  REASSIGNMENT_REQUESTED: 'Reassignment requested',
+  REPORT_SUBMITTED: 'Report submitted',
+  overdue: 'Overdue',
+};
+
+export function statusLabel(status) {
+  if (!status) return '';
+  if (STATUS_LABELS[status]) return STATUS_LABELS[status];
+  const words = String(status).replace(/_/g, ' ').toLowerCase();
+  return words.charAt(0).toUpperCase() + words.slice(1);
+}
+
 export const STATUS_COLORS = {
   PLANNED: 'bg-gray-100 text-gray-700',
   UNASSIGNED: 'bg-yellow-100 text-yellow-700',

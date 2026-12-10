@@ -86,7 +86,7 @@ export default function HospitalDetailPage() {
         </TabsList>
 
         <TabsContent value="overview">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 [&>*]:!mb-0">
             <Card>
               <CardHeader><CardTitle className="text-base">Basic Information</CardTitle></CardHeader>
               <CardContent className="space-y-3">
@@ -121,8 +121,8 @@ export default function HospitalDetailPage() {
               <CardContent className="space-y-3">
                 <InfoRow label="Audit Priority" value={hospital.auditPriority ? <PriorityBadge priority={hospital.auditPriority} /> : '-'} />
                 <InfoRow label="Risk Category" value={hospital.riskCategory || '-'} />
-                <InfoRow label="Last Audit" value={formatDate(hospital.lastAuditDate)} />
-                <InfoRow label="Total Audits" value={auditTotal} />
+                <InfoRow label="Last Audit" value={hospital.lastAuditDate ? `${formatDate(hospital.lastAuditDate)}${hospital.lastAuditResult ? ` · ${hospital.lastAuditResult}` : ""}` : "Never audited"} />
+                <InfoRow label="Total Audits" value={String(auditTotal)} />
                 <InfoRow label="Added On" value={formatDate(hospital.createdAt)} />
               </CardContent>
             </Card>

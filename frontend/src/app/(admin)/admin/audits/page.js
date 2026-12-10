@@ -11,7 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatDate, AUDIT_TYPES } from '@/lib/utils';
+import { formatDate, AUDIT_TYPES, statusLabel } from '@/lib/utils';
 import { Plus, Search, ChevronLeft, ChevronRight, Eye, X, Download } from 'lucide-react';
 
 // Statuses the backend actually sets, plus "overdue" (same rule as the dashboard tile).
@@ -33,6 +33,7 @@ export default function AuditsPage() {
     const params = new URLSearchParams(window.location.search);
     const status = params.get('status') || ''; const auditType = params.get('auditType') || '';
     if (status || auditType) setFilters((current) => ({ ...current, status, auditType }));
+    if (params.get('search')) setSearch(params.get('search'));
     setUrlRead(true);
   }, []);
   const [page, setPage] = useState(1);
@@ -104,7 +105,7 @@ export default function AuditsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
-                {STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, ' ').toUpperCase()}</SelectItem>)}
+                {STATUSES.map((s) => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
               </SelectContent>
             </Select>
             <Select
@@ -183,12 +184,12 @@ export default function AuditsPage() {
                 const aId = audit._id || audit.id;
                 return (
                   <TableRow key={aId}>
-                    <TableCell className="font-mono text-xs font-medium">{audit.auditNumber || aId}</TableCell>
-                    <TableCell className="text-xs">{audit.auditType || '-'}</TableCell>
-                    <TableCell className="max-w-[180px] truncate text-sm">{audit.hospital?.facilityName || '-'}</TableCell>
+                    <TableCell className="font-mono text-xs font-medium whitespace-nowrap">{audit.auditNumber || aId}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{audit.auditType || '-'}</TableCell>
+                    <TableCell className="max-w-[220px] truncate text-sm" title={audit.hospital?.facilityName}>{audit.hospital?.facilityName || '-'}</TableCell>
                     <TableCell><StatusBadge status={audit.status} /></TableCell>
-                    <TableCell className="text-xs">{audit.currentAssignment?.team?.teamName || '-'}</TableCell>
-                    <TableCell className="text-sm">{formatDate(audit.targetDate)}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{audit.currentAssignment?.team?.teamName || '-'}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{formatDate(audit.targetDate)}</TableCell>
                     <TableCell>
                       <Link href={`/admin/audits/${aId}`}>
                         <Button size="icon" variant="ghost"><Eye className="w-3.5 h-3.5" /></Button>

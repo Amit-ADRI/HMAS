@@ -42,6 +42,12 @@ const migrateDataConsistency = async () => {
     { $set: { value: AUDIT_TYPES } }
   );
 
+  // The organisation is AO BSSS (only replaces the old default; a name the admin typed is kept).
+  await Setting.collection.updateOne(
+    { key: 'generalSettings', 'value.organizationName': 'Audit Management System' },
+    { $set: { 'value.organizationName': 'AO BSSS' } }
+  );
+
   // The administrator is shown as "AO BSSS" everywhere (orders, emails, activity).
   const adminRenamed = await User.collection.updateMany({ role: 'ADMIN', name: 'AMS Administrator' }, { $set: { name: 'AO BSSS' } });
 

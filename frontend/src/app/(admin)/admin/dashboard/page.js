@@ -11,6 +11,20 @@ const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct'
 // so the list shows the same audits the tile counted.
 const withType = (href, auditType) => (auditType ? `${href}${href.includes('?') ? '&' : '?'}auditType=${encodeURIComponent(auditType)}` : href);
 
+// Named teams first (alphabetical), then numbered teams T-01, T-02 … in order.
+const sortTeams = (list) => [...list].sort((a, b) => {
+  const na = /^T-\d+$/i.test(a.teamName || ''); const nb = /^T-\d+$/i.test(b.teamName || '');
+  if (na !== nb) return na ? 1 : -1;
+  return String(a.teamName || '').localeCompare(String(b.teamName || ''), 'en', { numeric: true });
+});
+
+// Second line under the team name: the lead, unless it just repeats the team name.
+const leadLine = (t) => {
+  const name = t.teamLeadName && t.teamLeadName !== '—' ? t.teamLeadName : '';
+  if (name && name !== t.teamName) return name;
+  return t.teamLeadEmail && !t.teamLeadEmail.endsWith('@hams.gov.in') ? t.teamLeadEmail : '';
+};
+
 function AlertStrip({ stats, auditType }) {
   const alerts = [];
   if (stats.overdue > 0)
@@ -97,9 +111,9 @@ function MonthlyChart({ monthly }) {
   const currentMonth = `${MONTH_SHORT[new Date().getMonth()]} ${new Date().getFullYear()}`;
 
   return (
-    <div style={{ background: 'var(--paper)', padding: '20px 24px', marginBottom: 24 }}>
+    <div style={{ background: 'var(--white)', padding: '20px 24px' }}>
       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', marginBottom: 20 }}>Monthly Audit Volume</div>
-      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', height: 120 }}>
+      <div style={{ display: 'flex', gap: 6, alignItems: 'flex-end', height: 140 }}>
         {monthly.map((m, i) => {
           const pct = (m.count / maxVal) * 100;
           const isCurrent = m.month === currentMonth;
@@ -111,8 +125,7 @@ function MonthlyChart({ monthly }) {
               <div style={{
                 width: '100%', background: isCurrent ? 'var(--teal)' : 'var(--teal-deep)',
                 opacity: isCurrent ? 1 : 0.35,
-                height: `${Math.max(pct, m.count > 0 ? 6 : 0)}%`,
-                minHeight: m.count > 0 ? 4 : 2,
+                height: m.count > 0 ? Math.max(Math.round(pct), 4) : 2,
                 borderRadius: '2px 2px 0 0', transition: 'height 0.3s'
               }} />
               <div style={{ fontSize: 9.5, color: isCurrent ? 'var(--teal-deep)' : 'var(--ink-soft)', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis', maxWidth: '100%', fontWeight: isCurrent ? 600 : 400 }}>
@@ -132,7 +145,7 @@ function DistrictChart({ districtWise }) {
   const top8 = districtWise.slice(0, 8);
 
   return (
-    <div style={{ background: 'var(--paper)', padding: '20px 24px', marginBottom: 24 }}>
+    <div style={{ background: 'var(--white)', padding: '20px 24px' }}>
       <div style={{ fontSize: 13, fontWeight: 600, color: 'var(--ink)', marginBottom: 16 }}>Top Districts by Audit Count</div>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         {top8.map((d, i) => {
@@ -178,7 +191,7 @@ export default function AdminDashboardPage() {
   }, [selectedDate, selectedMonth, selectedYear, auditType]);
 
   const stats = data?.stats || {};
-  const teams = data?.teamWorkload || [];
+  const teams = sortTeams(data?.teamWorkload || []);
   const monthly = data?.monthlyTrend || [];
   const districtWise = data?.districtWise || [];
   const byAuditType = data?.byAuditType || {};
@@ -187,7 +200,7 @@ export default function AdminDashboardPage() {
   return (
     <div>
       {/* Header */}
-      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', marginBottom: 28 }}>
+      <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', flexWrap: 'wrap', gap: 16, marginBottom: 28 }}>
         <div>
           <div className="eyebrow">Admin</div>
           <h1 style={{ margin: '2px 0 4px', fontSize: 26 }}>Dashboard</h1>
@@ -195,7 +208,7 @@ export default function AdminDashboardPage() {
             {auditType ? `Showing ${auditType} only.` : 'Live overview of the entire hospital audit operation.'}
           </p>
         </div>
-        <div style={{ display: 'flex', gap: 8, flexShrink: 0, marginTop: 4 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 4 }}>
           <Link href="/admin/hospitals/import" style={{ textDecoration: 'none' }}>
             <button className="btn" style={{
               display: 'flex', alignItems: 'center', gap: 6, fontSize: 12.5,
@@ -271,7 +284,8 @@ export default function AdminDashboardPage() {
       ) : (
         <>
           {/* Primary KPI tiles */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, background: 'var(--line)', marginBottom: 1 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--ink-soft)", marginBottom: 8 }}>Overview</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 1, background: 'var(--line)', border: '1px solid var(--line)', marginBottom: 20 }}>
             {[
               { num: stats.totalHospitals ?? 0, lbl: 'Total hospitals', href: '/admin/hospitals' },
               { num: stats.totalAudits ?? 0, lbl: 'Total audits', href: '/admin/audits' },
@@ -280,7 +294,7 @@ export default function AdminDashboardPage() {
               { num: stats.submitted ?? 0, lbl: 'Reports submitted', href: '/admin/reports' },
             ].map(({ num, lbl, href, cls }) => (
               <Link key={lbl} href={withType(href, auditType)} style={{ textDecoration: 'none' }}>
-                <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s' }}
+                <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s', height: '100%' }}
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--paper)'}
                   onMouseLeave={e => e.currentTarget.style.background = 'var(--white)'}
                 >
@@ -292,7 +306,8 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Attention tiles */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1, background: 'var(--line)', marginBottom: 28 }}>
+          <div style={{ fontSize: 11, fontWeight: 600, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--ink-soft)", marginBottom: 8 }}>Needs attention</div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: 1, background: 'var(--line)', border: '1px solid var(--line)', marginBottom: 28 }}>
             {[
               { num: stats.planned ?? 0, lbl: 'Not assigned', href: '/admin/audits?status=PLANNED', cls: stats.planned > 0 ? 'amber' : '' },
               { num: stats.awaitingAck ?? 0, lbl: 'Awaiting ack.', href: '/admin/audits?status=AWAITING_ACKNOWLEDGEMENT', cls: stats.awaitingAck > 0 ? 'amber' : '' },
@@ -300,11 +315,11 @@ export default function AdminDashboardPage() {
               { num: stats.overdue ?? 0, lbl: 'Overdue', href: '/admin/audits?status=overdue', cls: stats.overdue > 0 ? 'rose' : '' },
             ].map(({ num, lbl, href, cls }) => (
               <Link key={lbl} href={withType(href, auditType)} style={{ textDecoration: 'none' }}>
-                <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s', paddingTop: 10, paddingBottom: 10 }}
+                <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s', height: '100%' }}
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--paper)'}
                   onMouseLeave={e => e.currentTarget.style.background = 'var(--white)'}
                 >
-                  <div className={`num ${cls || ''}`} style={{ fontSize: 26 }}>{num}</div>
+                  <div className={`num ${cls || ''}`}>{num}</div>
                   <div className="lbl">{lbl}</div>
                 </div>
               </Link>
@@ -312,12 +327,12 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Pipeline bar */}
-          <div style={{ background: 'var(--paper)', padding: '18px 24px', marginBottom: 24 }}>
+          <div style={{ background: 'var(--white)', border: '1px solid var(--line)', padding: '18px 24px', marginBottom: 20 }}>
             <PipelineBar stats={stats} />
           </div>
 
           {/* Charts row */}
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1, background: 'var(--line)', marginBottom: 24 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 1, background: 'var(--line)', border: '1px solid var(--line)', marginBottom: 32 }}>
             <MonthlyChart monthly={monthly} />
             <DistrictChart districtWise={districtWise} />
           </div>
@@ -332,10 +347,9 @@ export default function AdminDashboardPage() {
             </Link>
           </div>
           <div className="ledger" style={{ marginBottom: 32 }}>
-            <div className="ledger-row head" style={{ gridTemplateColumns: '1fr 64px 72px 1fr 90px' }}>
+            <div className="ledger-row head" style={{ gridTemplateColumns: 'minmax(180px, 1.2fr) 80px minmax(180px, 1fr) 130px', columnGap: 24 }}>
               <span>Team / Lead</span>
-              <span style={{ textAlign: 'right' }}>Active</span>
-              <span style={{ textAlign: 'right' }}>Upcoming</span>
+              <span style={{ textAlign: 'right' }}>Active audits</span>
               <span>Completion rate</span>
               <span>Availability</span>
             </div>
@@ -343,17 +357,16 @@ export default function AdminDashboardPage() {
               <div className="empty-note">No teams configured yet. <Link href="/admin/teams" style={{ color: 'var(--teal-deep)' }}>Add a team</Link></div>
             )}
             {teams.map(t => (
-              <Link key={t._id} href={`/admin/teams`} style={{ textDecoration: 'none' }}>
-                <div className="ledger-row" style={{ gridTemplateColumns: '1fr 64px 72px 1fr 90px', cursor: 'pointer' }}
+              <Link key={t._id} href={`/admin/teams/${t._id}`} style={{ textDecoration: 'none' }}>
+                <div className="ledger-row" style={{ gridTemplateColumns: 'minmax(180px, 1.2fr) 80px minmax(180px, 1fr) 130px', columnGap: 24, cursor: 'pointer' }}
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--paper)'}
                   onMouseLeave={e => e.currentTarget.style.background = ''}
                 >
                   <div>
                     <div className="row-title">{t.teamName}</div>
-                    <div className="row-meta">{t.teamLeadName || '—'}</div>
+                    {leadLine(t) && <div className="row-meta">{leadLine(t)}</div>}
                   </div>
                   <span className="tabnum" style={{ textAlign: 'right', fontSize: 13, fontWeight: 600 }}>{t.activeCount ?? 0}</span>
-                  <span className="tabnum" style={{ textAlign: 'right', fontSize: 13 }}>{t.upcomingCount ?? 0}</span>
                   <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                     <div className="bar-track" style={{ flex: 1 }}>
                       <div className="bar-fill" style={{ width: `${t.completionRate || 0}%` }} />

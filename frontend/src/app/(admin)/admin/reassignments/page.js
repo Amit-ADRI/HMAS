@@ -15,8 +15,20 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
-import { formatDate, formatDateTime } from '@/lib/utils';
+import { formatDate } from '@/lib/utils';
 import { Eye, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+
+// Compact date + time: date on one line, time muted underneath.
+function DateCell({ value }) {
+  if (!value) return <span className="text-gray-400">-</span>;
+  const d = new Date(value);
+  return (
+    <div className="whitespace-nowrap leading-tight">
+      <div>{formatDate(d)}</div>
+      <div className="text-xs text-gray-500">{d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  );
+}
 
 // Only the admin reassigns audits. Team leads cannot request it.
 // "Reassign" lists audits that can still move (new or accepted, not yet started);
@@ -103,8 +115,9 @@ export default function ReassignmentsPage() {
       ) : assignments.length === 0 ? (
         <EmptyState title={VIEWS[view].empty} description={VIEWS[view].emptyDetail} />
       ) : (
+        <>
+        <p className="mb-2 text-sm text-gray-500">{total} {view === 'active' ? 'audit(s) can be reassigned' : 'reassignment(s)'}</p>
         <Card>
-          <p className="px-4 pt-3 text-xs text-gray-500">{total} {view === 'active' ? 'audit(s) can be reassigned' : 'reassignment(s)'}</p>
           <Table>
             <TableHeader>
               <TableRow>
@@ -135,22 +148,22 @@ export default function ReassignmentsPage() {
                 const move = (a.reassignmentHistory || [])[a.reassignmentHistory.length - 1];
                 return (
                   <TableRow key={asgId}>
-                    <TableCell className="font-mono text-xs font-medium">{a.audit?.auditNumber || '-'}</TableCell>
-                    <TableCell className="text-xs">{a.audit?.auditType || '-'}</TableCell>
-                    <TableCell className="text-sm max-w-[180px] truncate">{a.hospital?.facilityName || '-'}</TableCell>
+                    <TableCell className="font-mono text-xs font-medium whitespace-nowrap">{a.audit?.auditNumber || '-'}</TableCell>
+                    <TableCell className="text-sm">{a.audit?.auditType || '-'}</TableCell>
+                    <TableCell className="text-sm max-w-[200px] truncate" title={a.hospital?.facilityName}>{a.hospital?.facilityName || '-'}</TableCell>
                     {view === 'active' ? (
                       <>
-                        <TableCell className="text-sm">{a.team?.teamName || '-'}</TableCell>
+                        <TableCell className="text-sm whitespace-nowrap">{a.team?.teamName || '-'}</TableCell>
                         <TableCell><StatusBadge status={a.audit?.status || a.status} /></TableCell>
-                        <TableCell className="text-sm">{formatDateTime(a.assignedAt)}</TableCell>
-                        <TableCell className="text-sm">{formatDate(a.expectedAuditDate)}</TableCell>
+                        <TableCell className="text-sm"><DateCell value={a.assignedAt} /></TableCell>
+                        <TableCell className="text-sm whitespace-nowrap">{a.expectedAuditDate ? formatDate(a.expectedAuditDate) : '-'}</TableCell>
                       </>
                     ) : (
                       <>
                         <TableCell className="text-sm">{a.team?.teamName || '-'} → {move?.toTeam?.teamName || '-'}</TableCell>
                         <TableCell className="text-sm max-w-[220px] truncate" title={move?.reason}>{move?.reason || '-'}</TableCell>
                         <TableCell className="text-sm">{move?.approvedBy?.name || '-'}</TableCell>
-                        <TableCell className="text-sm">{formatDateTime(move?.approvedAt || a.updatedAt)}</TableCell>
+                        <TableCell className="text-sm"><DateCell value={move?.approvedAt || a.updatedAt} /></TableCell>
                       </>
                     )}
                     <TableCell>
@@ -167,6 +180,7 @@ export default function ReassignmentsPage() {
             </TableBody>
           </Table>
         </Card>
+        </>
       )}
 
       {totalPages > 1 && (

@@ -2,6 +2,8 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
+import { activeHref } from './navMatch';
+import { useMobileNav } from './MobileNav';
 import { LayoutDashboard, ClipboardCheck, FileText, Users, Bell, User } from 'lucide-react';
 
 const nav = [
@@ -16,16 +18,18 @@ const nav = [
 export function TeamSidebar() {
   const pathname = usePathname();
   const { user, logout } = useAuth();
+  const { open } = useMobileNav();
+  const current = activeHref(pathname, nav.map((item) => item.href));
 
   return (
-    <aside className="rail">
+    <aside className={`rail ${open ? 'open' : ''}`}>
       <div className="rail-brand">
         AO BSSS
         <span>Team Lead Portal</span>
       </div>
       <nav className="rail-nav">
         {nav.map(item => {
-          const active = pathname === item.href || pathname.startsWith(item.href + '/');
+          const active = item.href === current;
           return (
             <Link key={item.href} href={item.href}
               className={`rail-item ${active ? 'active' : ''}`}>

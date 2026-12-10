@@ -1,5 +1,5 @@
 'use client';
-import { useState, useCallback } from 'react';
+import { useState, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
 import { PageHeader } from '@/components/shared/PageHeader';
@@ -27,12 +27,12 @@ function AssignmentCard({ assignment }) {
       <CardContent className="p-5">
         <div className="flex items-start justify-between gap-4">
           <div className="flex-1 min-w-0">
-            <div className="flex items-center gap-2 mb-2">
+            <div className="flex flex-wrap items-center gap-2 mb-2">
               <span className="text-xs font-mono font-medium text-gray-500">{audit.auditNumber || '-'}</span>
               <StatusBadge status={audit.status || assignment.status} />
               {audit.auditType && <span className="text-xs rounded border border-gray-200 px-1.5 py-0.5 text-gray-600">{audit.auditType}</span>}
             </div>
-            <h3 className="font-semibold text-gray-900 mb-2">{hospital.facilityName || 'Hospital'}</h3>
+            <h3 className="font-semibold text-gray-900 mb-2 truncate">{hospital.facilityName || 'Hospital'}</h3>
             <div className="flex flex-wrap gap-3 text-xs text-gray-500">
               {hospital.district && (
                 <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{hospital.district}</span>
@@ -66,6 +66,8 @@ export default function TeamAssignmentsPage() {
   const [counts, setCounts] = useState({});
   const [fromDate, setFromDate] = useState('');
   const [toDate, setToDate] = useState('');
+  // On first load, open the first tab that has something in it instead of an empty one.
+  const autoPicked = useRef(false);
 
   const fetchAssignments = useCallback(async () => {
     setLoading(true);
@@ -84,6 +86,11 @@ export default function TeamAssignmentsPage() {
         nextCounts[assignment.status] = (nextCounts[assignment.status] || 0) + 1;
       });
       setCounts(nextCounts);
+      if (!autoPicked.current) {
+        autoPicked.current = true;
+        const firstWithItems = STATUS_TABS.find((tab) => nextCounts[tab.value] > 0);
+        if (!nextCounts[activeTab] && firstWithItems && firstWithItems.value !== activeTab) setActiveTab(firstWithItems.value);
+      }
     } catch (err) {
       setError(err.message);
     } finally {
@@ -99,14 +106,13 @@ export default function TeamAssignmentsPage() {
 
       {/* Tabs + date filter */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 24, borderBottom: '1px solid var(--line)', gap: 12, flexWrap: 'wrap' }}>
-        <div style={{ display: 'flex', gap: 0 }}>
+        <div style={{ display: 'flex', gap: 0, overflowX: 'auto', maxWidth: '100%' }}>
           {STATUS_TABS.map((tab) => (
             <button
               key={tab.value}
               onClick={() => setActiveTab(tab.value)}
               style={{
                 padding: '10px 18px', fontSize: 13.5, whiteSpace: 'nowrap',
-                borderBottom: activeTab === tab.value ? '2px solid var(--teal)' : '2px solid transparent',
                 color: activeTab === tab.value ? 'var(--teal-deep)' : 'var(--ink-soft)',
                 fontWeight: activeTab === tab.value ? 600 : 400,
                 background: 'none', border: 'none',
@@ -115,15 +121,13 @@ export default function TeamAssignmentsPage() {
               }}
             >
               {tab.label}
-              {counts[tab.value] > 0 && (
-                <span style={{ marginLeft: 8, background: 'var(--line-soft)', color: 'var(--ink)', fontSize: 11, borderRadius: 99, padding: '2px 7px', fontWeight: 600 }}>
-                  {counts[tab.value]}
-                </span>
-              )}
+              <span style={{ marginLeft: 8, background: 'var(--line-soft)', color: 'var(--ink)', fontSize: 11, borderRadius: 99, padding: '2px 7px', fontWeight: 600 }}>
+                {counts[tab.value] || 0}
+              </span>
             </button>
           ))}
         </div>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 8 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 8, paddingBottom: 8, flexWrap: 'wrap' }}>
           <input type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)}
             style={{ padding: '6px 10px', border: '1px solid var(--line)', borderRadius: 3, fontSize: 12.5, fontFamily: 'inherit', background: 'var(--white)', color: 'var(--ink)', outline: 'none' }} />
           <span style={{ fontSize: 12, color: 'var(--ink-soft)' }}>to</span>

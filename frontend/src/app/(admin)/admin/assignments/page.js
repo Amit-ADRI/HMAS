@@ -14,8 +14,20 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
-import { formatDate, formatDateTime } from '@/lib/utils';
+import { formatDate, formatDateTime, statusLabel } from '@/lib/utils';
 import { Eye, Plus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
+// Compact date + time: date on one line, time muted underneath (keeps table rows short).
+function DateCell({ value }) {
+  if (!value) return <span className="text-gray-400">-</span>;
+  const d = new Date(value);
+  return (
+    <div className="whitespace-nowrap leading-tight">
+      <div>{formatDate(d)}</div>
+      <div className="text-xs text-gray-500">{d.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit' })}</div>
+    </div>
+  );
+}
+
 
 // The filter is on the audit status (the same values the audit list shows).
 const STATUSES = ['AWAITING_ACKNOWLEDGEMENT','ACCEPTED','IN_PROGRESS','COMPLETED','SUBMITTED','ON_HOLD','CANCELLED'];
@@ -79,17 +91,17 @@ export default function AssignmentsPage() {
 
       <Card className="mb-4">
         <CardContent className="pt-4 pb-4">
-          <div className="flex gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Select
               value={statusFilter || 'all'}
               onValueChange={(v) => { setStatusFilter(v === 'all' ? '' : v); setPage(1); }}
             >
-              <SelectTrigger className="w-56">
+              <SelectTrigger className="w-full sm:w-56">
                 <SelectValue placeholder="Filter by status" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
-                {STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, ' ')}</SelectItem>)}
+                {STATUSES.map((s) => <SelectItem key={s} value={s}>{statusLabel(s)}</SelectItem>)}
               </SelectContent>
             </Select>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -131,7 +143,6 @@ export default function AssignmentsPage() {
                 <TableHead>Assignment</TableHead>
                 <TableHead>Assigned Date</TableHead>
                 <TableHead>Expected Date</TableHead>
-                <TableHead>Ack. Deadline</TableHead>
                 <TableHead className="w-16">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -140,15 +151,20 @@ export default function AssignmentsPage() {
                 const asgId = a._id || a.id;
                 return (
                   <TableRow key={asgId}>
-                    <TableCell className="font-mono text-xs">{a.assignmentId || asgId?.slice(-8)}</TableCell>
-                    <TableCell className="font-mono text-xs font-medium">{a.audit?.auditNumber || '-'}</TableCell>
-                    <TableCell className="text-sm max-w-[160px] truncate">{a.hospital?.facilityName || '-'}</TableCell>
-                    <TableCell className="text-sm">{a.team?.teamName || '-'}</TableCell>
+                    <TableCell className="font-mono text-xs whitespace-nowrap">{a.assignmentId || asgId?.slice(-8)}</TableCell>
+                    <TableCell className="font-mono text-xs font-medium whitespace-nowrap">{a.audit?.auditNumber || '-'}</TableCell>
+                    <TableCell className="text-sm max-w-[180px] truncate" title={a.hospital?.facilityName}>{a.hospital?.facilityName || '-'}</TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{a.team?.teamName || '-'}</TableCell>
                     <TableCell>{a.audit?.status ? <StatusBadge status={a.audit.status} /> : '-'}</TableCell>
-                    <TableCell><StatusBadge status={a.status} /></TableCell>
-                    <TableCell className="text-sm">{formatDateTime(a.assignedAt)}</TableCell>
-                    <TableCell className="text-sm">{a.expectedAuditDate ? formatDate(a.expectedAuditDate) : '-'}</TableCell>
-                    <TableCell className="text-sm">{formatDateTime(a.acknowledgementDeadline)}</TableCell>
+                    <TableCell>
+                      <StatusBadge status={a.status} />
+                      {/* The acceptance deadline only matters while the assignment is pending. */}
+                      {a.status === 'PENDING' && a.acknowledgementDeadline && (
+                        <div className="mt-0.5 whitespace-nowrap text-xs text-gray-500">Accept by {formatDateTime(a.acknowledgementDeadline)}</div>
+                      )}
+                    </TableCell>
+                    <TableCell className="text-sm"><DateCell value={a.assignedAt} /></TableCell>
+                    <TableCell className="text-sm whitespace-nowrap">{a.expectedAuditDate ? formatDate(a.expectedAuditDate) : '-'}</TableCell>
                     <TableCell><div className="flex gap-1">
                       <Link href={`/admin/audits/${a.audit?._id || a.auditId}`}><Button size="icon" variant="ghost"><Eye className="w-3.5 h-3.5" /></Button></Link>
                       {['PENDING', 'ACCEPTED'].includes(a.status) && REASSIGNABLE_AUDIT_STATUSES.includes(a.audit?.status) && <Button size="icon" variant="ghost" title="Reassign team" onClick={() => setReassigning(a)}><RefreshCw className="w-3.5 h-3.5" /></Button>}

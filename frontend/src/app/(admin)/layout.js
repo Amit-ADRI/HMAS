@@ -4,6 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useAuth } from '@/context/AuthContext';
 import { AdminSidebar } from '@/components/layout/AdminSidebar';
 import { AdminTopNav } from '@/components/layout/AdminTopNav';
+import { MobileNavProvider, RailBackdrop } from '@/components/layout/MobileNav';
 
 export default function AdminLayout({ children }) {
   const { user, loading } = useAuth();
@@ -18,14 +19,17 @@ export default function AdminLayout({ children }) {
   if (loading || !user) return null;
 
   return (
-    <div className="app-shell">
-      <AdminSidebar />
-      <div style={{ display: 'flex', flexDirection: 'column', minHeight: '100vh' }}>
-        <AdminTopNav />
-        <main className="stage" style={{ flex: 1 }}>
-          {children}
-        </main>
+    <MobileNavProvider>
+      <div className="app-shell">
+        <AdminSidebar />
+        <RailBackdrop />
+        <div className="app-main">
+          <AdminTopNav />
+          <main className="stage">
+            {children}
+          </main>
+        </div>
       </div>
-    </div>
+    </MobileNavProvider>
   );
 }
