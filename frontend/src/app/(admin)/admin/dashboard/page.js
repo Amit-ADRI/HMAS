@@ -2,18 +2,21 @@
 import { useState, useEffect } from 'react';
 import Link from 'next/link';
 import { api } from '@/lib/api';
-import { Plus, Upload, AlertTriangle, Clock, RotateCcw, ChevronRight } from 'lucide-react';
+import { AUDIT_TYPES } from '@/lib/utils';
+import { Plus, Upload, AlertTriangle, Clock, ChevronRight } from 'lucide-react';
 
 const MONTH_SHORT = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 
-function AlertStrip({ stats }) {
+// Keep the selected audit type when jumping from a tile to the audit list,
+// so the list shows the same audits the tile counted.
+const withType = (href, auditType) => (auditType ? `${href}${href.includes('?') ? '&' : '?'}auditType=${encodeURIComponent(auditType)}` : href);
+
+function AlertStrip({ stats, auditType }) {
   const alerts = [];
   if (stats.overdue > 0)
-    alerts.push({ color: 'var(--rose)', label: `${stats.overdue} overdue audit${stats.overdue > 1 ? 's' : ''}`, href: '/admin/audits?status=overdue', Icon: Clock });
-  if (stats.reassignmentRequests > 0)
-    alerts.push({ color: 'var(--amber)', label: `${stats.reassignmentRequests} reassignment request${stats.reassignmentRequests > 1 ? 's' : ''}`, href: '/admin/reassignments', Icon: RotateCcw });
-  if (stats.unassigned > 0)
-    alerts.push({ color: '#4f7cc4', label: `${stats.unassigned} audit${stats.unassigned > 1 ? 's' : ''} need assignment`, href: '/admin/audits?status=UNASSIGNED', Icon: AlertTriangle });
+    alerts.push({ color: 'var(--rose)', label: `${stats.overdue} overdue audit${stats.overdue > 1 ? 's' : ''}`, href: withType('/admin/audits?status=overdue', auditType), Icon: Clock });
+  if (stats.planned > 0)
+    alerts.push({ color: '#4f7cc4', label: `${stats.planned} audit${stats.planned > 1 ? 's' : ''} need assignment`, href: withType('/admin/audits?status=PLANNED', auditType), Icon: AlertTriangle });
 
   if (alerts.length === 0) return null;
 
@@ -43,12 +46,9 @@ function AlertStrip({ stats }) {
 
 function PipelineBar({ stats }) {
   const stages = [
-    { label: 'Planned', key: 'planned', color: '#94a3b8' },
-    { label: 'Unassigned', key: 'unassigned', color: '#94a3b8' },
-    { label: 'Assigned', key: 'assigned', color: '#7c9bcc' },
+    { label: 'Not assigned', key: 'planned', color: '#94a3b8' },
     { label: 'Awaiting Ack', key: 'awaitingAck', color: '#f59e0b' },
     { label: 'Accepted', key: 'accepted', color: '#4ea894' },
-    { label: 'Scheduled', key: 'scheduled', color: '#4f7cc4' },
     { label: 'In Progress', key: 'inProgress', color: '#4f7cc4' },
     { label: 'Completed', key: 'completed', color: '#4ea894' },
     { label: 'Submitted (final)', key: 'submitted', color: '#1e6b57' },
@@ -157,26 +157,32 @@ function DistrictChart({ districtWise }) {
 export default function AdminDashboardPage() {
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState('');
   const [selectedDate, setSelectedDate] = useState('');
   const [selectedMonth, setSelectedMonth] = useState('');
   const [selectedYear, setSelectedYear] = useState('');
+  const [auditType, setAuditType] = useState('');
 
   useEffect(() => {
     const query = new URLSearchParams();
     if (selectedDate) query.set('date', selectedDate);
     else if (selectedMonth) query.set('month', selectedMonth);
     else if (selectedYear) query.set('year', selectedYear);
+    if (auditType) query.set('auditType', auditType);
     setLoading(true);
+    setLoadError('');
     api.get(`/v1/dashboard/admin${query.size ? `?${query}` : ''}`)
       .then(d => setData(d.data || d))
-      .catch(() => {})
+      .catch((err) => { setData(null); setLoadError(err?.message || 'Could not load dashboard figures.'); })
       .finally(() => setLoading(false));
-  }, [selectedDate, selectedMonth, selectedYear]);
+  }, [selectedDate, selectedMonth, selectedYear, auditType]);
 
   const stats = data?.stats || {};
   const teams = data?.teamWorkload || [];
   const monthly = data?.monthlyTrend || [];
   const districtWise = data?.districtWise || [];
+  const byAuditType = data?.byAuditType || {};
+  const typeTotal = Object.values(byAuditType).reduce((sum, n) => sum + n, 0);
 
   return (
     <div>
@@ -186,7 +192,7 @@ export default function AdminDashboardPage() {
           <div className="eyebrow">Admin</div>
           <h1 style={{ margin: '2px 0 4px', fontSize: 26 }}>Dashboard</h1>
           <p style={{ color: 'var(--ink-soft)', fontSize: 13.5, margin: 0, lineHeight: 1.5 }}>
-            Live overview of the entire hospital audit operation.
+            {auditType ? `Showing ${auditType} only.` : 'Live overview of the entire hospital audit operation.'}
           </p>
         </div>
         <div style={{ display: 'flex', gap: 8, flexShrink: 0, marginTop: 4 }}>
@@ -221,6 +227,21 @@ export default function AdminDashboardPage() {
         </div>
       </div>
 
+      {/* Audit type selector: every figure below is for the chosen type */}
+      <div role="tablist" aria-label="Audit type" style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 1, background: 'var(--line)', marginBottom: 12 }}>
+        {[{ value: '', label: 'All audits', count: typeTotal }, ...AUDIT_TYPES.map((type) => ({ value: type, label: type, count: byAuditType[type] ?? 0 }))].map(({ value, label, count }) => {
+          const active = auditType === value;
+          return (
+            <button key={label} type="button" role="tab" aria-selected={active} onClick={() => setAuditType(value)}
+              style={{ textAlign: 'left', padding: '12px 16px', border: 'none', cursor: 'pointer', fontFamily: 'inherit',
+                background: active ? 'var(--teal)' : 'var(--white)', color: active ? '#fff' : 'var(--ink)', transition: 'background 0.1s' }}>
+              <div style={{ fontSize: 11, letterSpacing: '0.04em', textTransform: 'uppercase', opacity: active ? 0.85 : 0.6 }}>{label}</div>
+              <div style={{ fontSize: 22, fontWeight: 600, fontVariantNumeric: 'tabular-nums', marginTop: 2 }}>{data ? count : '–'}</div>
+            </button>
+          );
+        })}
+      </div>
+
       <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'end', gap: 10, marginBottom: 24, padding: 14, background: 'var(--paper)', border: '1px solid var(--line-soft)' }}>
         <div style={{ fontSize: 12, color: 'var(--ink-soft)', marginRight: 4, paddingBottom: 8 }}>Filter audit statistics:</div>
         <label style={{ display: 'grid', gap: 4, fontSize: 11, color: 'var(--ink-soft)' }}>Date
@@ -238,7 +259,12 @@ export default function AdminDashboardPage() {
       </div>
 
       {/* Alert strip */}
-      {!loading && <AlertStrip stats={stats} />}
+      {loadError && (
+        <div style={{ padding: '12px 16px', marginBottom: 20, borderRadius: 8, background: '#fef2f2', color: '#b91c1c', fontSize: 13 }}>
+          {loadError} The figures below are not current.
+        </div>
+      )}
+      {!loading && <AlertStrip stats={stats} auditType={auditType} />}
 
       {loading ? (
         <div style={{ color: 'var(--ink-soft)', fontSize: 13, padding: '40px 0' }}>Loading dashboard...</div>
@@ -253,7 +279,7 @@ export default function AdminDashboardPage() {
               { num: stats.completed ?? 0, lbl: 'Awaiting submission', href: '/admin/audits?status=COMPLETED', cls: (stats.completed > 0 ? 'amber' : '') },
               { num: stats.submitted ?? 0, lbl: 'Reports submitted', href: '/admin/reports' },
             ].map(({ num, lbl, href, cls }) => (
-              <Link key={lbl} href={href} style={{ textDecoration: 'none' }}>
+              <Link key={lbl} href={withType(href, auditType)} style={{ textDecoration: 'none' }}>
                 <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s' }}
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--paper)'}
                   onMouseLeave={e => e.currentTarget.style.background = 'var(--white)'}
@@ -266,15 +292,14 @@ export default function AdminDashboardPage() {
           </div>
 
           {/* Attention tiles */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(5, 1fr)', gap: 1, background: 'var(--line)', marginBottom: 28 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 1, background: 'var(--line)', marginBottom: 28 }}>
             {[
-              { num: stats.unassigned ?? 0, lbl: 'Unassigned', href: '/admin/audits?status=UNASSIGNED', cls: stats.unassigned > 0 ? 'amber' : '' },
+              { num: stats.planned ?? 0, lbl: 'Not assigned', href: '/admin/audits?status=PLANNED', cls: stats.planned > 0 ? 'amber' : '' },
               { num: stats.awaitingAck ?? 0, lbl: 'Awaiting ack.', href: '/admin/audits?status=AWAITING_ACKNOWLEDGEMENT', cls: stats.awaitingAck > 0 ? 'amber' : '' },
               { num: stats.onHold ?? 0, lbl: 'On hold', href: '/admin/audits?status=ON_HOLD', cls: '' },
               { num: stats.overdue ?? 0, lbl: 'Overdue', href: '/admin/audits?status=overdue', cls: stats.overdue > 0 ? 'rose' : '' },
-              { num: stats.reassignmentRequests ?? 0, lbl: 'Reassignment req.', href: '/admin/reassignments', cls: stats.reassignmentRequests > 0 ? 'amber' : '' },
             ].map(({ num, lbl, href, cls }) => (
-              <Link key={lbl} href={href} style={{ textDecoration: 'none' }}>
+              <Link key={lbl} href={withType(href, auditType)} style={{ textDecoration: 'none' }}>
                 <div className="tile" style={{ cursor: 'pointer', transition: 'background 0.1s', paddingTop: 10, paddingBottom: 10 }}
                   onMouseEnter={e => e.currentTarget.style.background = 'var(--paper)'}
                   onMouseLeave={e => e.currentTarget.style.background = 'var(--white)'}

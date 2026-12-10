@@ -181,9 +181,18 @@ const deleteTeam = async (req, res) => {
   const team = await Team.findById(req.params.id);
   if (!team) return res.status(404).json({ success: false, message: 'Team not found.' });
   const assignments = await Assignment.find({ team: team._id, status: { $nin: ['REASSIGNED', 'CANCELLED'] } }).populate('audit', 'auditNumber status');
-  const activeAssignment = assignments.find((assignment) => assignment.audit && !['COMPLETED', 'SUBMITTED', 'CANCELLED'].includes(assignment.audit.status));
+  // COMPLETED still needs the final submit, so it counts as active.
+  const activeAssignment = assignments.find((assignment) => assignment.audit && !['SUBMITTED', 'CANCELLED'].includes(assignment.audit.status));
   if (activeAssignment) {
-    return res.status(400).json({ success: false, message: `This team still has active audit ${activeAssignment.audit.auditNumber}. Reassign or complete it before deletion.` });
+    return res.status(400).json({ success: false, message: `This team still has open audit ${activeAssignment.audit.auditNumber}. Reassign it, or let the team submit it, before deletion.` });
+  }
+  // A team with submitted audits is deactivated, not deleted, so reports keep its name and lead.
+  if (assignments.length) {
+    team.isActive = false;
+    team.availability = 'Inactive';
+    await team.save();
+    await logAction({ userId: req.user._id, userRole: req.user.role, action: 'TEAM_DEACTIVATED', entity: 'Team', entityId: team._id, oldValue: { teamId: team.teamId, teamName: team.teamName }, req });
+    return res.status(200).json({ success: true, message: 'Team has audit history, so it was deactivated instead of deleted.' });
   }
   await Team.deleteOne({ _id: team._id });
   await logAction({ userId: req.user._id, userRole: req.user.role, action: 'TEAM_DELETED', entity: 'Team', entityId: team._id, oldValue: { teamId: team.teamId, teamName: team.teamName }, req });

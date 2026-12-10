@@ -73,11 +73,8 @@ export default function AuditDetailPage() {
   if (!audit) return <EmptyState title="Audit not found" />;
 
   const currentAssignment = assignment;
-  const schedule = currentAssignment?.schedule;
   const startedEvent = [...timeline].reverse().find((event) => event.action === 'AUDIT_STARTED');
   const startedAt = startedEvent?.details?.startedAt || startedEvent?.timestamp;
-  const auditStarted = !['PLANNED', 'UNASSIGNED', 'ASSIGNED', 'AWAITING_ACKNOWLEDGEMENT', 'ACCEPTED', 'SCHEDULED', 'CANCELLED'].includes(audit.status);
-  const notScheduledText = auditStarted ? 'Not scheduled (audit was started without a schedule)' : 'Not scheduled yet';
 
   return (
     <div>
@@ -97,7 +94,7 @@ export default function AuditDetailPage() {
           <StatusBadge status={audit.status} />
         </div>
         <div className="flex items-center gap-2">
-          <span className="text-sm text-gray-500">Target:</span>
+          <span className="text-sm text-gray-500">Target assigned:</span>
           <span className="text-sm font-medium">{formatDate(audit.targetDate)}</span>
         </div>
         {['PLANNED', 'UNASSIGNED'].includes(audit.status) && (
@@ -123,8 +120,9 @@ export default function AuditDetailPage() {
               <CardHeader><CardTitle className="text-base">Audit Information</CardTitle></CardHeader>
               <CardContent>
                 <InfoRow label="Audit Number" value={audit.auditNumber} />
+                <InfoRow label="Audit Type" value={audit.auditType} />
                 <InfoRow label="Status" value={<StatusBadge status={audit.status} />} />
-                <InfoRow label="Target Date" value={formatDate(audit.targetDate)} />
+                <InfoRow label="Target Assigned" value={formatDate(audit.targetDate)} />
                 <InfoRow label="Reason" value={audit.reason} />
                 <InfoRow label="Instructions" value={audit.instructions} />
                 <InfoRow label="Created By" value={audit.createdBy?.name} />
@@ -165,20 +163,11 @@ export default function AuditDetailPage() {
                 </CardContent>
               </Card>
               <Card>
-                <CardHeader><CardTitle className="text-base">Team & Schedule</CardTitle></CardHeader>
+                <CardHeader><CardTitle className="text-base">Team</CardTitle></CardHeader>
                 <CardContent>
                   <InfoRow label="Team" value={currentAssignment.team?.teamName} />
                   <InfoRow label="Team Lead" value={currentAssignment.team?.teamLeadEmail || currentAssignment.acknowledgedBy?.name} />
-                  {schedule ? (
-                    <>
-                      <InfoRow label="Scheduled Date" value={formatDate(schedule.scheduledDate)} />
-                      <InfoRow label="Start Time" value={schedule.startTime} />
-                      <InfoRow label="Duration" value={schedule.expectedDuration ? `${schedule.expectedDuration} hours` : '-'} />
-                      <InfoRow label="Remarks" value={schedule.remarks} />
-                    </>
-                  ) : (
-                    <InfoRow label="Schedule" value={<span className={auditStarted ? 'text-amber-700' : 'text-gray-500'}>{notScheduledText}</span>} />
-                  )}
+                  <InfoRow label="Accepted At" value={currentAssignment.acknowledgedAt ? formatDateTime(currentAssignment.acknowledgedAt) : 'Not accepted yet'} />
                   <InfoRow label="Audit Started At" value={startedAt ? formatDateTime(startedAt) : 'Not started'} />
                 </CardContent>
               </Card>

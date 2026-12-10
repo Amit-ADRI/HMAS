@@ -17,7 +17,10 @@ import { useToast } from '@/components/ui/use-toast';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { Eye, Plus, ChevronLeft, ChevronRight, RefreshCw } from 'lucide-react';
 
-const STATUSES = ['AWAITING_ACKNOWLEDGEMENT','ACCEPTED','SCHEDULED','IN_PROGRESS','COMPLETED','SUBMITTED'];
+// The filter is on the audit status (the same values the audit list shows).
+const STATUSES = ['AWAITING_ACKNOWLEDGEMENT','ACCEPTED','IN_PROGRESS','COMPLETED','SUBMITTED','ON_HOLD','CANCELLED'];
+// Same rule as the server: only these audits can move to another team.
+const REASSIGNABLE_AUDIT_STATUSES = ['AWAITING_ACKNOWLEDGEMENT','ACCEPTED','SCHEDULED'];
 
 export default function AssignmentsPage() {
   const [assignments, setAssignments] = useState([]);
@@ -41,7 +44,7 @@ export default function AssignmentsPage() {
     setLoading(true);
     setError('');
     try {
-      const params = new URLSearchParams({ page, limit, ...(statusFilter && statusFilter !== 'all' && { status: statusFilter }), ...(fromDate && { fromDate }), ...(toDate && { toDate }) });
+      const params = new URLSearchParams({ page, limit, ...(statusFilter && statusFilter !== 'all' && { auditStatus: statusFilter }), ...(fromDate && { fromDate }), ...(toDate && { toDate }) });
       const res = await api.get(`/v1/assignments?${params}`);
       setAssignments(res.assignments || []);
       setTotalPages(res.pages || 1);
@@ -124,7 +127,8 @@ export default function AssignmentsPage() {
                 <TableHead>Audit Number</TableHead>
                 <TableHead>Hospital</TableHead>
                 <TableHead>Team</TableHead>
-                <TableHead>Status</TableHead>
+                <TableHead>Audit Status</TableHead>
+                <TableHead>Assignment</TableHead>
                 <TableHead>Assigned Date</TableHead>
                 <TableHead>Expected Date</TableHead>
                 <TableHead>Ack. Deadline</TableHead>
@@ -140,13 +144,14 @@ export default function AssignmentsPage() {
                     <TableCell className="font-mono text-xs font-medium">{a.audit?.auditNumber || '-'}</TableCell>
                     <TableCell className="text-sm max-w-[160px] truncate">{a.hospital?.facilityName || '-'}</TableCell>
                     <TableCell className="text-sm">{a.team?.teamName || '-'}</TableCell>
+                    <TableCell>{a.audit?.status ? <StatusBadge status={a.audit.status} /> : '-'}</TableCell>
                     <TableCell><StatusBadge status={a.status} /></TableCell>
                     <TableCell className="text-sm">{formatDateTime(a.assignedAt)}</TableCell>
-                    <TableCell className="text-sm">{formatDate(a.expectedAuditDate || a.audit?.targetDate)}</TableCell>
+                    <TableCell className="text-sm">{a.expectedAuditDate ? formatDate(a.expectedAuditDate) : '-'}</TableCell>
                     <TableCell className="text-sm">{formatDateTime(a.acknowledgementDeadline)}</TableCell>
                     <TableCell><div className="flex gap-1">
                       <Link href={`/admin/audits/${a.audit?._id || a.auditId}`}><Button size="icon" variant="ghost"><Eye className="w-3.5 h-3.5" /></Button></Link>
-                      {['PENDING', 'ACCEPTED'].includes(a.status) && <Button size="icon" variant="ghost" title="Reassign team" onClick={() => setReassigning(a)}><RefreshCw className="w-3.5 h-3.5" /></Button>}
+                      {['PENDING', 'ACCEPTED'].includes(a.status) && REASSIGNABLE_AUDIT_STATUSES.includes(a.audit?.status) && <Button size="icon" variant="ghost" title="Reassign team" onClick={() => setReassigning(a)}><RefreshCw className="w-3.5 h-3.5" /></Button>}
                     </div>
                     </TableCell>
                   </TableRow>
@@ -166,7 +171,7 @@ export default function AssignmentsPage() {
           </div>
         </div>
       )}
-      <Dialog open={!!reassigning} onOpenChange={(open) => !open && setReassigning(null)}><DialogContent><DialogHeader><DialogTitle>Reassign audit</DialogTitle></DialogHeader><div className="space-y-4"><p className="text-sm text-gray-600">Move <strong>{reassigning?.audit?.auditNumber}</strong> to another team. The new lead will receive a new acknowledgement request.</p><div className="space-y-2"><Label>New team *</Label><Select value={newTeamId} onValueChange={setNewTeamId}><SelectTrigger><SelectValue placeholder="Select team" /></SelectTrigger><SelectContent>{teams.filter((team) => (team._id || team.id) !== (reassigning?.team?._id || reassigning?.team?.id) && ['Available', 'Partially Available'].includes(team.availability)).map((team) => <SelectItem key={team._id || team.id} value={team._id || team.id}>{team.teamName} — {team.availability}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>Reason *</Label><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this reassignment required?" /></div></div><DialogFooter><Button variant="outline" onClick={() => setReassigning(null)}>Cancel</Button><Button onClick={directReassign} disabled={saving}>{saving ? 'Reassigning…' : 'Confirm reassignment'}</Button></DialogFooter></DialogContent></Dialog>
+      <Dialog open={!!reassigning} onOpenChange={(open) => { if (!open) { setReassigning(null); setNewTeamId(''); setReason(''); } }}><DialogContent><DialogHeader><DialogTitle>Reassign audit</DialogTitle></DialogHeader><div className="space-y-4"><p className="text-sm text-gray-600">Move <strong>{reassigning?.audit?.auditNumber}</strong> to another team. The new lead will receive a new acknowledgement request.</p><div className="space-y-2"><Label>New team *</Label><Select value={newTeamId} onValueChange={setNewTeamId}><SelectTrigger><SelectValue placeholder="Select team" /></SelectTrigger><SelectContent>{teams.filter((team) => (team._id || team.id) !== (reassigning?.team?._id || reassigning?.team?.id) && ['Available', 'Partially Available'].includes(team.availability)).map((team) => <SelectItem key={team._id || team.id} value={team._id || team.id}>{team.teamName} — {team.availability}</SelectItem>)}</SelectContent></Select></div><div className="space-y-2"><Label>Reason *</Label><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why is this reassignment required?" /></div></div><DialogFooter><Button variant="outline" onClick={() => { setReassigning(null); setNewTeamId(''); setReason(''); }}>Cancel</Button><Button onClick={directReassign} disabled={saving}>{saving ? 'Reassigning…' : 'Confirm reassignment'}</Button></DialogFooter></DialogContent></Dialog>
     </div>
   );
 }

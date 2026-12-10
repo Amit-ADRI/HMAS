@@ -22,6 +22,12 @@ const errorHandler = (err, req, res, next) => {
     errors = [{ field, message }];
   }
 
+  // Upload errors (file too large, wrong type, etc.) are the user's input, not a server fault.
+  if (err.name === 'MulterError') {
+    statusCode = 400;
+    message = err.code === 'LIMIT_FILE_SIZE' ? 'The file is too large.' : err.message;
+  }
+
   // Mongoose cast error (invalid ObjectId)
   if (err.name === 'CastError') {
     statusCode = 400;

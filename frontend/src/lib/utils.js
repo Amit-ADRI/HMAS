@@ -48,3 +48,6 @@ export const PRIORITY_COLORS = {
   High: 'bg-orange-100 text-orange-600',
   Critical: 'bg-red-100 text-red-600',
 };
+
+// The two kinds of audit AO BSSS runs. Keep in step with AUDIT_TYPES in backend/src/models/Audit.js.
+export const AUDIT_TYPES = ['Beneficiary Live Audit', 'Hospital Audit'];

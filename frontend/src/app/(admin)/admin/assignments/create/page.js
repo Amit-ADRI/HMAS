@@ -29,7 +29,7 @@ export default function CreateAssignmentPage() {
     const fetchData = async () => {
       try {
         const [teamsRes] = await Promise.all([
-          api.get('/v1/teams?withWorkload=true'),
+          api.get('/v1/teams?isActive=true&limit=100'),
         ]);
         setTeams(teamsRes.teams || []);
 
@@ -75,6 +75,11 @@ export default function CreateAssignmentPage() {
 
       {error && (
         <div className="bg-red-50 border border-red-200 rounded-lg p-4 text-red-700 text-sm mb-6">{error}</div>
+      )}
+      {!auditId && (
+        <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-amber-800 text-sm mb-6">
+          No audit selected. Open an audit from <Link href="/admin/audits" className="underline">All Audits</Link> and choose Assign team.
+        </div>
       )}
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

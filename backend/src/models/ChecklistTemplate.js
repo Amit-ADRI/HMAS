@@ -1,4 +1,5 @@
 const mongoose = require('mongoose');
+const { AUDIT_TYPES } = require('./Audit');
 
 const conditionalLogicSchema = new mongoose.Schema(
   {
@@ -47,7 +48,7 @@ const checklistTemplateSchema = new mongoose.Schema(
     },
     auditType: {
       type: String,
-      enum: ['Routine', 'Surprise', 'Complaint', 'Follow-up', 'Re-audit', 'Special', 'Verification'],
+      enum: AUDIT_TYPES,
       required: [true, 'Audit type is required'],
     },
     sections: {

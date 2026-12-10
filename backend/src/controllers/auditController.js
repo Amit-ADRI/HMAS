@@ -9,6 +9,11 @@ const AuditResponse = require('../models/AuditResponse');
 const PDFDocument = require('pdfkit');
 const { generateAuditNumber } = require('../utils/generateId');
 const { logAction } = require('../utils/auditLogger');
+const { isValidDate, isBeforeToday, istDay } = require('../utils/dates');
+const { overdueFilter, MAX_AUDITS_PER_HOSPITAL_PER_YEAR, currentYearIst, yearCreatedFilter } = require('../utils/auditRules');
+
+// Statuses in which the audit type may still change: before the order PDF and email go to a team.
+const TYPE_EDITABLE_STATUSES = ['PLANNED', 'UNASSIGNED'];
 
 // GET /api/v1/audits
 const getAudits = async (req, res) => {
@@ -29,7 +34,10 @@ const getAudits = async (req, res) => {
 
   const filter = {};
 
-  if (status) {
+  if (status === 'overdue') {
+    // Same rule as the dashboard "Overdue" tile.
+    Object.assign(filter, overdueFilter());
+  } else if (status) {
     const statuses = status.split(',').map((s) => s.trim());
     filter.status = statuses.length === 1 ? statuses[0] : { $in: statuses };
   }
@@ -40,8 +48,9 @@ const getAudits = async (req, res) => {
 
   if (fromDate || toDate) {
     filter.createdAt = {};
-    if (fromDate) filter.createdAt.$gte = new Date(fromDate);
-    if (toDate) filter.createdAt.$lte = new Date(toDate);
+    // Whole days in India time; the "to" day is included.
+    if (fromDate) filter.createdAt.$gte = new Date(`${istDay(fromDate)}T00:00:00+05:30`);
+    if (toDate) filter.createdAt.$lte = new Date(`${istDay(toDate)}T23:59:59.999+05:30`);
   }
 
   if (search) {
@@ -145,7 +154,8 @@ const getAudit = async (req, res) => {
       .populate('team', 'teamId teamName teamLeadEmail')
       .populate('assignedBy', 'name email')
       .populate('acknowledgedBy', 'name email'),
-    AuditSchedule.findOne({ audit: audit._id, status: { $ne: 'CANCELLED' } }),
+    // The current schedule: rescheduled and cancelled entries are history.
+    AuditSchedule.findOne({ audit: audit._id, status: 'SCHEDULED' }).sort({ createdAt: -1 }),
     Finding.find({ audit: audit._id }).populate('createdBy', 'name'),
     Evidence.find({ audit: audit._id }).populate('uploadedBy', 'name email').sort({ uploadedAt: -1 }),
     AuditReport.findOne({ audit: audit._id })
@@ -181,7 +191,7 @@ const saveAuditAssessment = async (req, res) => {
 
 // GET /api/v1/audits/:id/order-pdf
 const downloadAuditOrderPdf = async (req, res) => {
-  const audit = await Audit.findById(req.params.id).populate('hospital', 'facilityName facilityId district state address nodalOfficerName nodalOfficerNumber');
+  const audit = await Audit.findById(req.params.id).populate('hospital', 'facilityName facilityId district state address');
   if (!audit) return res.status(404).json({ success: false, message: 'Audit not found.' });
   const assignment = await Assignment.findOne({ audit: audit._id, status: { $nin: ['REASSIGNED', 'CANCELLED'] } })
     .populate({ path: 'team', select: 'teamName teamLead', populate: { path: 'teamLead', select: 'name email' } })
@@ -192,7 +202,7 @@ const downloadAuditOrderPdf = async (req, res) => {
   }
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${audit.auditNumber.replace(/[^a-z0-9-_]/gi, '_')}-audit-order.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', margin: 54, info: { Title: `Audit Assignment Order ${audit.auditNumber}`, Author: 'AMS' } }); doc.pipe(res);
+  const doc = new PDFDocument({ size: 'A4', margin: 54, info: { Title: `Audit Assignment Order ${audit.auditNumber}`, Author: 'AO BSSS' } }); doc.pipe(res);
 
   // Layout mirrors the on-screen "Audit Assignment Acceptance Form" so the two documents match.
   const INK = '#0f172a'; const MUTED = '#475569'; const FRAME = '#334155'; const RULE = '#e2e8f0'; const BOX = '#cbd5e1';
@@ -204,8 +214,8 @@ const downloadAuditOrderPdf = async (req, res) => {
   const issuedBy = assignment?.assignedBy?.name || assignment?.assignedBy?.email;
   const X = 58; const W = 479; const TOP = 40;
 
-  // Header: AMS left, form reference right, heavy rule underneath
-  doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text('AMS', X, 58);
+  // Header: AO BSSS left, form reference right, heavy rule underneath
+  doc.fillColor(INK).font('Helvetica-Bold').fontSize(18).text('AO BSSS', X, 58);
   doc.fillColor(MUTED).font('Helvetica').fontSize(8.5).text('Audit Management System', X, 80);
   doc.fillColor(INK).font('Helvetica-Bold').fontSize(9).text('FORM: AUDIT ASSIGNMENT ORDER', X, 60, { width: W, align: 'right' });
   doc.font('Helvetica').fontSize(9).text(`Assignment No.: ${assignment?.assignmentId || '-'}`, X, 73, { width: W, align: 'right' });
@@ -216,13 +226,13 @@ const downloadAuditOrderPdf = async (req, res) => {
 
   // Two-column field grid
   const fields = [
-    ['Audit number', audit.auditNumber], ['Target date', fmtDate(audit.targetDate)],
+    ['Audit number', audit.auditNumber], ['Target assigned', fmtDate(audit.targetDate)],
     ['Hospital', hospital.facilityName], ['Facility ID', hospital.facilityId],
     ['District / State', [hospital.district, hospital.state || 'Bihar'].filter(Boolean).join(', ')], ['Hospital address', hospital.address],
-    ['Nodal officer', [hospital.nodalOfficerName, hospital.nodalOfficerNumber && `(${hospital.nodalOfficerNumber})`].filter(Boolean).join(' ')], ['Priority', assignment?.priority || audit.priority],
-    ['Assigned team', assignment?.team?.teamName], ['Team Lead', leadName],
-    ['Assigned on', fmtDateTime(assignment?.assignedAt)], ['Acknowledgement deadline', fmtDateTime(assignment?.acknowledgementDeadline)],
-    ['Expected audit date', fmtDate(assignment?.expectedAuditDate)], ['Issued by', issuedBy],
+    ['Audit type', audit.auditType], ['Assigned team', assignment?.team?.teamName],
+    ['Team Lead', leadName], ['Assigned on', fmtDateTime(assignment?.assignedAt)],
+    ['Acknowledgement deadline', fmtDateTime(assignment?.acknowledgementDeadline)], ['Expected audit date', fmtDate(assignment?.expectedAuditDate)],
+    ['Issued by', issuedBy || 'AO BSSS'],
   ];
   const GAP = 24; const COL = (W - GAP) / 2; const LABEL_W = 92; const VALUE_W = COL - LABEL_W - 4;
   let y = 146;
@@ -240,7 +250,7 @@ const downloadAuditOrderPdf = async (req, res) => {
   }
 
   // Instructions box
-  const instructions = audit.instructions || assignment?.instructions || audit.reason || 'Conduct the hospital audit and submit the suspicious/not-suspicious assessment by the end of the day.';
+  const instructions = audit.instructions || assignment?.instructions || audit.reason || `Conduct the ${audit.auditType === 'Beneficiary Live Audit' ? 'beneficiary live audit' : 'hospital audit'} and submit the suspicious/not-suspicious assessment by the end of the day.`;
   y += 16;
   doc.font('Helvetica').fontSize(10);
   const instrH = doc.heightOfString(instructions, { width: W - 20, lineGap: 2 });
@@ -253,13 +263,13 @@ const downloadAuditOrderPdf = async (req, res) => {
   y += 18;
   doc.moveTo(X, y).lineTo(X + W, y).lineWidth(0.75).strokeColor(BOX).stroke();
   y += 12;
-  const statement = `The team named above is hereby assigned to conduct the audit of the hospital mentioned in this order. The Team Lead${leadName ? `, ${leadName},` : ''} shall acknowledge this order in AMS before the acknowledgement deadline, schedule the audit, and complete it in accordance with the instructions above by the target date.`;
+  const statement = `The team named above is hereby assigned to conduct the audit of the hospital mentioned in this order. The Team Lead${leadName ? `, ${leadName},` : ''} shall acknowledge this order before the acknowledgement deadline and complete the audit in accordance with the instructions above by the target assigned date.`;
   doc.fillColor(INK).font('Helvetica').fontSize(10).text(statement, X, y, { width: W, lineGap: 3 });
   y += doc.heightOfString(statement, { width: W, lineGap: 3 }) + 46;
 
   // Signature lines
   const acceptedAt = assignment?.acknowledgedAt;
-  [[`Issued by: ${issuedBy || 'AMS Administrator'}`, fmtDateTime(assignment?.assignedAt)], ['Team Lead acknowledgement:', acceptedAt ? fmtDateTime(acceptedAt) : 'Pending acceptance']].forEach(([line1, line2], col) => {
+  [[`Issued by: ${issuedBy || 'AO BSSS'}`, fmtDateTime(assignment?.assignedAt)], ['Acknowledgement:', acceptedAt ? fmtDateTime(acceptedAt) : 'Pending acceptance']].forEach(([line1, line2], col) => {
     const cx = X + col * (COL + GAP);
     doc.moveTo(cx, y).lineTo(cx + COL, y).lineWidth(0.75).strokeColor('#64748b').stroke();
     doc.fillColor(INK).font('Helvetica').fontSize(8.5).text(line1, cx, y + 5, { width: COL });
@@ -267,7 +277,7 @@ const downloadAuditOrderPdf = async (req, res) => {
   });
   y = doc.y + 24;
 
-  doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(8).text('System-generated audit assignment order · Audit Management System (AMS)', X, y, { width: W, align: 'center' });
+  doc.fillColor(MUTED).font('Helvetica-Oblique').fontSize(8).text('System-generated audit assignment order · AO BSSS', X, y, { width: W, align: 'center' });
 
   // Outer frame around the whole form
   doc.rect(TOP, TOP, 595 - TOP * 2, doc.y + 18 - TOP).lineWidth(2).strokeColor(FRAME).stroke();
@@ -276,7 +286,16 @@ const downloadAuditOrderPdf = async (req, res) => {
 
 // POST /api/v1/audits  (admin only)
 const createAudit = async (req, res) => {
-  const { hospital: hospitalId, hospitalIds, reason, targetDate, instructions } = req.body;
+  const { hospital: hospitalId, hospitalIds, auditType, reason, targetDate, instructions } = req.body;
+  if (!Audit.AUDIT_TYPES.includes(auditType)) {
+    return res.status(400).json({ success: false, message: `Audit type must be one of: ${Audit.AUDIT_TYPES.join(', ')}.` });
+  }
+  if (!isValidDate(targetDate)) {
+    return res.status(400).json({ success: false, message: 'A valid target assigned date is required.' });
+  }
+  if (isBeforeToday(targetDate)) {
+    return res.status(400).json({ success: false, message: 'Target assigned date cannot be in the past.' });
+  }
   const requestedHospitalIds = Array.isArray(hospitalIds) && hospitalIds.length
     ? [...new Set(hospitalIds)]
     : hospitalId ? [hospitalId] : [];
@@ -296,6 +315,18 @@ const createAudit = async (req, res) => {
   const inactiveHospital = hospitals.find((hospital) => !hospital.isActive);
   if (inactiveHospital) return res.status(400).json({ success: false, message: `Cannot create audit for inactive hospital '${inactiveHospital.facilityName}'.` });
 
+  // Yearly limit: at most MAX_AUDITS_PER_HOSPITAL_PER_YEAR audits per hospital per calendar year.
+  const year = currentYearIst();
+  for (const hospital of hospitals) {
+    const auditsThisYear = await Audit.countDocuments({ hospital: hospital._id, ...yearCreatedFilter(year) });
+    if (auditsThisYear >= MAX_AUDITS_PER_HOSPITAL_PER_YEAR) {
+      return res.status(409).json({
+        success: false,
+        message: `${hospital.facilityName} has already been audited ${auditsThisYear} times in ${year}. A hospital can be audited at most ${MAX_AUDITS_PER_HOSPITAL_PER_YEAR} times in one year.`,
+      });
+    }
+  }
+
   const audits = [];
   for (const hospital of hospitals) {
     const stateCode = (hospital.state || 'XX').replace(/\s+/g, '').substring(0, 3).toUpperCase();
@@ -305,10 +336,10 @@ const createAudit = async (req, res) => {
       const auditNumber = await generateAuditNumber(stateCode, districtCode);
       try {
         audit = await Audit.create({
-          auditNumber, hospital: hospital._id, reason, targetDate, instructions,
+          auditNumber, hospital: hospital._id, auditType, reason, targetDate, instructions,
           status: 'PLANNED', createdBy: req.user._id,
           statusHistory: [{ status: 'PLANNED', changedBy: req.user._id, changedAt: new Date() }],
-          activityTimeline: [{ action: 'AUDIT_CREATED', performedBy: req.user._id, performedByRole: req.user.role, timestamp: new Date(), details: { auditNumber, hospitalName: hospital.facilityName } }],
+          activityTimeline: [{ action: 'AUDIT_CREATED', performedBy: req.user._id, performedByRole: req.user.role, timestamp: new Date(), details: { auditNumber, auditType, hospitalName: hospital.facilityName } }],
         });
       } catch (error) {
         if (error?.code !== 11000 || attempt === 2) throw error;
@@ -346,12 +377,22 @@ const updateAudit = async (req, res) => {
     return res.status(404).json({ success: false, message: 'Audit not found.' });
   }
 
-  const LOCKED_STATUSES = ['COMPLETED', 'SUBMITTED', 'CANCELLED'];
+  // Once the team has started, the audit definition is frozen so every document stays consistent.
+  const LOCKED_STATUSES = ['IN_PROGRESS', 'COMPLETED', 'SUBMITTED', 'CANCELLED'];
   if (LOCKED_STATUSES.includes(audit.status)) {
     return res.status(400).json({ success: false, message: `Cannot update audit in '${audit.status}' status.` });
   }
 
-  const allowedFields = ['reason', 'targetDate', 'instructions'];
+  const allowedFields = ['auditType', 'reason', 'targetDate', 'instructions'];
+  if (req.body.auditType !== undefined && !Audit.AUDIT_TYPES.includes(req.body.auditType)) {
+    return res.status(400).json({ success: false, message: `Audit type must be one of: ${Audit.AUDIT_TYPES.join(', ')}.` });
+  }
+  if (req.body.auditType !== undefined && req.body.auditType !== audit.auditType && !TYPE_EDITABLE_STATUSES.includes(audit.status)) {
+    return res.status(400).json({ success: false, message: 'The audit type cannot change after the audit has been assigned to a team.' });
+  }
+  if (req.body.targetDate !== undefined && (!isValidDate(req.body.targetDate) || isBeforeToday(req.body.targetDate))) {
+    return res.status(400).json({ success: false, message: 'Target assigned date must be a valid date that is not in the past.' });
+  }
   const oldValue = {};
   const updates = {};
 
@@ -420,6 +461,7 @@ const cancelAudit = async (req, res) => {
 
   // Cancel active assignments
   const activeAssignment = await Assignment.findOne({ audit: audit._id, status: { $in: ['PENDING', 'ACCEPTED'] } });
+  await AuditSchedule.updateMany({ audit: audit._id, status: 'SCHEDULED' }, { status: 'CANCELLED' });
   if (activeAssignment) {
     activeAssignment.status = 'CANCELLED';
     await activeAssignment.save();

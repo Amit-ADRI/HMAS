@@ -5,8 +5,24 @@ const Team = require('../models/Team');
 const AuditSchedule = require('../models/AuditSchedule');
 const User = require('../models/User');
 const { generateAssignmentId } = require('../utils/generateId');
-const { notifyNewAssignment, notifyBatchAssignment, notifyReassignmentRequested, notifyReassignmentApproved } = require('../utils/notificationService');
+const { notifyNewAssignment, notifyBatchAssignment } = require('../utils/notificationService');
 const { logAction } = require('../utils/auditLogger');
+const { sendAssignmentEmail } = require('../utils/mailer');
+const { isValidDate, isBeforeToday, istDay } = require('../utils/dates');
+
+// An audit can move to another team only before the team starts work on it.
+const REASSIGNABLE_AUDIT_STATUSES = ['AWAITING_ACKNOWLEDGEMENT', 'ACCEPTED', 'SCHEDULED'];
+// The lead of a deleted/missing team owns nothing.
+const isTeamLeadOf = (team, user) => Boolean(team?.teamLead && team.teamLead.toString() === user._id.toString());
+
+// Expected audit date: optional, but when given it must be today or later and not after the target assigned date.
+const expectedDateError = (expectedAuditDate, targetDate) => {
+  if (expectedAuditDate === undefined || expectedAuditDate === null || expectedAuditDate === '') return null;
+  if (!isValidDate(expectedAuditDate)) return 'Expected audit date is not a valid date.';
+  if (isBeforeToday(expectedAuditDate)) return 'Expected audit date cannot be in the past.';
+  if (targetDate && istDay(expectedAuditDate) > istDay(targetDate)) return 'Expected audit date cannot be after the target assigned date.';
+  return null;
+};
 
 const TERMINAL_AUDIT_STATUSES = ['SUBMITTED', 'CANCELLED'];
 const ASSIGNABLE_AVAILABILITY = ['Available', 'Partially Available'];
@@ -45,6 +61,9 @@ const createAssignment = async (req, res) => {
     });
   }
 
+  const dateError = expectedDateError(expectedAuditDate, audit.targetDate);
+  if (dateError) return res.status(400).json({ success: false, message: dateError });
+
   const assignmentId = await generateAssignmentId();
   const acknowledgementDeadline = new Date(Date.now() + 24 * 60 * 60 * 1000); // 24 hours
 
@@ -63,7 +82,8 @@ const createAssignment = async (req, res) => {
     status: 'PENDING',
   });
 
-  // Update audit status
+  // Update audit status; the audit carries the same priority as its assignment so every view agrees.
+  audit.priority = assignment.priority;
   audit.status = 'AWAITING_ACKNOWLEDGEMENT';
   audit.statusHistory.push({
     status: 'AWAITING_ACKNOWLEDGEMENT',
@@ -92,6 +112,8 @@ const createAssignment = async (req, res) => {
       assignment._id
     );
   }
+  // Runs in the background; it logs and never throws.
+  sendAssignmentEmail({ team, audit, hospital: audit.hospital, assignment });
 
   await logAction({
     userId: req.user._id,
@@ -163,6 +185,7 @@ const createBatchAssignments = async (req, res) => {
     const batchLabel = audits[0].auditBatchId || `AUDITS-${audits.length}`;
     await notifyBatchAssignment(team.teamLead._id, batchLabel, createdAssignments.length, createdAssignments[0]._id);
   }
+  audits.forEach((audit, index) => sendAssignmentEmail({ team, audit, hospital: audit.hospital, assignment: createdAssignments[index] }));
   await logAction({ userId: req.user._id, userRole: req.user.role, action: 'AUDIT_BATCH_ASSIGNED', entity: 'Assignment', entityId: createdAssignments[0]._id, newValue: { auditIds: uniqueAuditIds, teamId: team.teamId, hospitalCount: audits.length }, req });
   return res.status(201).json({ success: true, message: `${createdAssignments.length} hospital audits assigned to ${team.teamName}.`, assignments: createdAssignments });
 };
@@ -172,7 +195,7 @@ const getAssignment = async (req, res) => {
   const assignment = await Assignment.findById(req.params.id)
     .populate('audit', 'auditNumber status priority auditType targetDate reason instructions')
     .populate('hospital', 'facilityId facilityName district state hospitalType totalBedStrength nodalOfficerName nodalOfficerNumber address')
-    .populate('team', 'teamId teamName')
+    .populate({ path: 'team', select: 'teamId teamName teamLead', populate: { path: 'teamLead', select: 'name email' } })
     .populate('assignedBy', 'name email')
     .populate('acknowledgedBy', 'name email');
 
@@ -183,7 +206,7 @@ const getAssignment = async (req, res) => {
   // Team leads can only see their own team's assignments
   if (req.user.role === 'TEAM_LEAD') {
     const team = await Team.findOne({ teamLead: req.user._id, isActive: true });
-    if (!team || assignment.team._id.toString() !== team._id.toString()) {
+    if (!team || !assignment.team || assignment.team._id.toString() !== team._id.toString()) {
       return res.status(403).json({ success: false, message: 'Not authorized to view this assignment.' });
     }
   }
@@ -203,6 +226,11 @@ const getAssignments = async (req, res) => {
   }
   if (team) filter.team = team;
   if (audit) filter.audit = audit;
+  // auditStatus: only assignments whose audit is in one of these statuses (e.g. the Reassignments page).
+  if (req.query.auditStatus) {
+    const auditStatuses = String(req.query.auditStatus).split(',').map((item) => item.trim()).filter(Boolean);
+    filter.audit = { $in: await Audit.find({ status: { $in: auditStatuses }, ...(audit ? { _id: audit } : {}) }).distinct('_id') };
+  }
   if (fromDate || toDate) {
     filter.assignedAt = {};
     if (fromDate) filter.assignedAt.$gte = new Date(fromDate);
@@ -217,6 +245,8 @@ const getAssignments = async (req, res) => {
       .populate('hospital', 'facilityName district state')
       .populate('team', 'teamId teamName')
       .populate('assignedBy', 'name email')
+      .populate('reassignmentHistory.toTeam', 'teamName')
+      .populate('reassignmentHistory.approvedBy', 'name')
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit)),
@@ -261,7 +291,7 @@ const getMyAssignments = async (req, res) => {
   const skip = (parseInt(page) - 1) * parseInt(limit);
   const [assignments, total] = await Promise.all([
     Assignment.find(filter)
-      .populate('audit', 'auditNumber auditBatchId status targetDate isSuspicious suspicionRemarks updatedAt')
+      .populate('audit', 'auditNumber auditBatchId auditType status targetDate isSuspicious suspicionRemarks updatedAt')
       .populate('hospital', 'facilityName district state nodalOfficerName nodalOfficerNumber')
       .sort({ createdAt: -1 })
       .skip(skip)
@@ -290,12 +320,16 @@ const acknowledgeAssignment = async (req, res) => {
   }
 
   // Verify the user is the team lead of this assignment's team
-  if (assignment.team.teamLead.toString() !== req.user._id.toString()) {
+  if (!isTeamLeadOf(assignment.team, req.user)) {
     return res.status(403).json({ success: false, message: 'Not authorized to acknowledge this assignment.' });
   }
 
   if (assignment.status !== 'PENDING') {
     return res.status(400).json({ success: false, message: `Assignment is already in '${assignment.status}' status.` });
+  }
+  if (assignment.audit?.status !== 'AWAITING_ACKNOWLEDGEMENT') {
+    const message = assignment.audit?.status === 'ON_HOLD' ? 'This audit is on hold. It can be accepted after the administrator resumes it.' : `This audit cannot be accepted while it is ${assignment.audit?.status}.`;
+    return res.status(400).json({ success: false, message });
   }
 
   assignment.status = 'ACCEPTED';
@@ -326,193 +360,8 @@ const acknowledgeAssignment = async (req, res) => {
   return res.status(200).json({ success: true, message: 'Assignment acknowledged.', assignment });
 };
 
-// POST /api/v1/assignments/:id/request-reassignment (team lead)
-const requestReassignment = async (req, res) => {
-  const { reason } = req.body;
-
-  if (!reason || reason.trim().length < 3) {
-    return res.status(400).json({ success: false, message: 'Please provide a reason for reassignment.' });
-  }
-
-  const assignment = await Assignment.findById(req.params.id).populate('team').populate('audit');
-
-  if (!assignment) {
-    return res.status(404).json({ success: false, message: 'Assignment not found.' });
-  }
-
-  if (assignment.team.teamLead.toString() !== req.user._id.toString()) {
-    return res.status(403).json({ success: false, message: 'Not authorized.' });
-  }
-
-  if (!['PENDING', 'ACCEPTED'].includes(assignment.status)) {
-    return res.status(400).json({ success: false, message: `Cannot request reassignment in '${assignment.status}' status.` });
-  }
-
-  assignment.status = 'REASSIGNMENT_REQUESTED';
-  assignment.acknowledgementHistory.push({
-    action: 'REASSIGNMENT_REQUESTED',
-    performedBy: req.user._id,
-    timestamp: new Date(),
-    reassignmentReason: reason,
-  });
-  await assignment.save();
-
-  // Update audit timeline
-  await Audit.findByIdAndUpdate(assignment.audit._id, {
-    $push: {
-      activityTimeline: {
-        action: 'REASSIGNMENT_REQUESTED',
-        performedBy: req.user._id,
-        performedByRole: req.user.role,
-        timestamp: new Date(),
-        details: { reason, fromTeam: assignment.team.teamName },
-      },
-    },
-  });
-
-  // Notify all admins
-  const admins = await User.find({ role: 'ADMIN', isActive: true }).select('_id');
-  await Promise.all(
-    admins.map((admin) =>
-      notifyReassignmentRequested(
-        admin._id,
-        assignment.audit.auditNumber,
-        assignment.team.teamName,
-        reason,
-        assignment._id
-      )
-    )
-  );
-
-  return res.status(200).json({ success: true, message: 'Reassignment requested.', assignment });
-};
-
-// POST /api/v1/assignments/:id/approve-reassignment (admin)
-const approveReassignment = async (req, res) => {
-  const { newTeamId } = req.body;
-
-  if (!newTeamId) {
-    return res.status(400).json({ success: false, message: 'newTeamId is required.' });
-  }
-
-  const [assignment, newTeam] = await Promise.all([
-    Assignment.findById(req.params.id).populate('team').populate('audit'),
-    Team.findById(newTeamId).populate('teamLead', 'name email'),
-  ]);
-
-  if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found.' });
-  if (!newTeam) return res.status(404).json({ success: false, message: 'New team not found.' });
-
-  if (assignment.status !== 'REASSIGNMENT_REQUESTED') {
-    return res.status(400).json({ success: false, message: 'Assignment does not have a pending reassignment request.' });
-  }
-
-  const oldTeam = assignment.team;
-
-  // Mark old assignment as reassigned
-  assignment.status = 'REASSIGNED';
-  assignment.reassignmentHistory.push({
-    fromTeam: oldTeam._id,
-    toTeam: newTeamId,
-    requestedBy: req.user._id,
-    requestedAt: new Date(),
-    approvedBy: req.user._id,
-    approvedAt: new Date(),
-  });
-  await assignment.save();
-  await AuditSchedule.updateMany({ assignment: assignment._id, status: 'SCHEDULED' }, { status: 'CANCELLED' });
-
-  // Create new assignment for new team
-  const { generateAssignmentId: genId } = require('../utils/generateId');
-  const newAssignmentId = await genId();
-  const newAssignment = await Assignment.create({
-    assignmentId: newAssignmentId,
-    audit: assignment.audit._id,
-    hospital: assignment.hospital,
-    team: newTeamId,
-    assignedBy: req.user._id,
-    assignedAt: new Date(),
-    expectedAuditDate: assignment.expectedAuditDate,
-    acknowledgementDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000),
-    priority: assignment.priority,
-    instructions: assignment.instructions,
-    status: 'PENDING',
-  });
-
-  // Update audit
-  await Audit.findByIdAndUpdate(assignment.audit._id, {
-    status: 'AWAITING_ACKNOWLEDGEMENT',
-    $push: {
-      statusHistory: { status: 'AWAITING_ACKNOWLEDGEMENT', changedBy: req.user._id, changedAt: new Date() },
-      activityTimeline: {
-        action: 'REASSIGNMENT_APPROVED',
-        performedBy: req.user._id,
-        performedByRole: req.user.role,
-        timestamp: new Date(),
-        details: {
-          fromTeam: oldTeam.teamName,
-          toTeam: newTeam.teamName,
-          newAssignmentId,
-        },
-      },
-    },
-  });
-
-  // Notify old team lead - request was approved
-  if (oldTeam.teamLead) {
-    await notifyReassignmentApproved(
-      oldTeam.teamLead._id || oldTeam.teamLead,
-      assignment.audit.auditNumber,
-      assignment._id
-    );
-  }
-
-  // Notify new team lead
-  if (newTeam.teamLead) {
-    const audit = assignment.audit;
-    const hospital = await Hospital.findById(assignment.hospital);
-    await notifyNewAssignment(
-      newTeam.teamLead._id,
-      audit.auditNumber,
-      hospital?.facilityName || 'Hospital',
-      newAssignment._id
-    );
-  }
-
-  return res.status(200).json({
-    success: true,
-    message: 'Reassignment approved. New assignment created.',
-    newAssignment,
-  });
-};
-
-// POST /api/v1/assignments/:id/reject-reassignment (admin)
-const rejectReassignment = async (req, res) => {
-  const { remarks } = req.body;
-  const assignment = await Assignment.findById(req.params.id).populate('audit').populate('team');
-  if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found.' });
-  if (assignment.status !== 'REASSIGNMENT_REQUESTED') {
-    return res.status(400).json({ success: false, message: 'Assignment does not have a pending reassignment request.' });
-  }
-
-  const wasAccepted = assignment.acknowledgementHistory.some((entry) => entry.action === 'ACCEPTED');
-  const restoredStatus = wasAccepted ? 'ACCEPTED' : 'PENDING';
-  assignment.status = restoredStatus;
-  assignment.acknowledgementHistory.push({ action: 'REASSIGNMENT_REJECTED', performedBy: req.user._id, timestamp: new Date(), reason: remarks });
-  await assignment.save();
-
-  await Audit.findByIdAndUpdate(assignment.audit._id, {
-    status: wasAccepted ? 'ACCEPTED' : 'AWAITING_ACKNOWLEDGEMENT',
-    $push: {
-      statusHistory: { status: wasAccepted ? 'ACCEPTED' : 'AWAITING_ACKNOWLEDGEMENT', changedBy: req.user._id, changedAt: new Date(), reason: remarks || 'Reassignment request rejected' },
-      activityTimeline: { action: 'REASSIGNMENT_REJECTED', performedBy: req.user._id, performedByRole: req.user.role, timestamp: new Date(), details: { remarks } },
-    },
-  });
-  return res.status(200).json({ success: true, message: 'Reassignment request rejected; assignment restored.', assignment });
-};
-
 // POST /api/v1/assignments/:id/reassign (admin)
-// Allows the administrator to act before a team lead formally requests reassignment.
+// Only the administrator can move an audit to another team; teams cannot request reassignment.
 const manuallyReassign = async (req, res) => {
   const { newTeamId, reason } = req.body;
   if (!newTeamId || !reason || reason.trim().length < 10) {
@@ -524,89 +373,21 @@ const manuallyReassign = async (req, res) => {
   ]);
   if (!assignment) return res.status(404).json({ success: false, message: 'Assignment not found.' });
   if (!newTeam || !newTeam.isActive || !ASSIGNABLE_AVAILABILITY.includes(newTeam.availability)) return res.status(400).json({ success: false, message: 'Select a team that is active and Available or Partially Available.' });
-  if (assignment.team._id.toString() === newTeam._id.toString()) return res.status(400).json({ success: false, message: 'Select a different team.' });
-  if (!['PENDING', 'ACCEPTED'].includes(assignment.status)) return res.status(400).json({ success: false, message: `Cannot directly reassign an assignment in '${assignment.status}' status.` });
+  if (assignment.team && assignment.team._id.toString() === newTeam._id.toString()) return res.status(400).json({ success: false, message: 'Select a different team.' });
+  if (!REASSIGNABLE_AUDIT_STATUSES.includes(assignment.audit?.status)) return res.status(400).json({ success: false, message: `An audit can be reassigned only before work starts. This audit is ${assignment.audit?.status}.` });
+  if (!['PENDING', 'ACCEPTED', 'REASSIGNMENT_REQUESTED'].includes(assignment.status)) return res.status(400).json({ success: false, message: `Cannot directly reassign an assignment in '${assignment.status}' status.` });
   const oldTeam = assignment.team;
   assignment.status = 'REASSIGNED';
-  assignment.reassignmentHistory.push({ fromTeam: oldTeam._id, toTeam: newTeam._id, requestedBy: req.user._id, requestedAt: new Date(), approvedBy: req.user._id, approvedAt: new Date(), reason });
+  assignment.reassignmentHistory.push({ fromTeam: oldTeam?._id, toTeam: newTeam._id, requestedBy: req.user._id, requestedAt: new Date(), approvedBy: req.user._id, approvedAt: new Date(), reason });
   await assignment.save();
   await AuditSchedule.updateMany({ assignment: assignment._id, status: 'SCHEDULED' }, { status: 'CANCELLED' });
   const assignmentId = await generateAssignmentId();
-  const newAssignment = await Assignment.create({ assignmentId, audit: assignment.audit._id, hospital: assignment.hospital, team: newTeam._id, assignedBy: req.user._id, assignedAt: new Date(), expectedAuditDate: assignment.expectedAuditDate, acknowledgementDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000), priority: assignment.priority, instructions: assignment.instructions, status: 'PENDING' });
-  await Audit.findByIdAndUpdate(assignment.audit._id, { status: 'AWAITING_ACKNOWLEDGEMENT', $push: { statusHistory: { status: 'AWAITING_ACKNOWLEDGEMENT', changedBy: req.user._id, changedAt: new Date(), reason }, activityTimeline: { action: 'ADMIN_REASSIGNED', performedBy: req.user._id, performedByRole: req.user.role, timestamp: new Date(), details: { fromTeam: oldTeam.teamName, toTeam: newTeam.teamName, reason, assignmentId } } } });
-  const hospital = await Hospital.findById(assignment.hospital).select('facilityName');
+  const newAssignment = await Assignment.create({ assignmentId, auditBatchId: assignment.auditBatchId, audit: assignment.audit._id, hospital: assignment.hospital, team: newTeam._id, assignedBy: req.user._id, assignedAt: new Date(), expectedAuditDate: assignment.expectedAuditDate, acknowledgementDeadline: new Date(Date.now() + 24 * 60 * 60 * 1000), priority: assignment.priority, instructions: assignment.instructions, status: 'PENDING' });
+  await Audit.findByIdAndUpdate(assignment.audit._id, { status: 'AWAITING_ACKNOWLEDGEMENT', $push: { statusHistory: { status: 'AWAITING_ACKNOWLEDGEMENT', changedBy: req.user._id, changedAt: new Date(), reason }, activityTimeline: { action: 'ADMIN_REASSIGNED', performedBy: req.user._id, performedByRole: req.user.role, timestamp: new Date(), details: { fromTeam: oldTeam?.teamName || '(deleted team)', toTeam: newTeam.teamName, reason, assignmentId } } } });
+  const hospital = await Hospital.findById(assignment.hospital).select('facilityName facilityId district');
   if (newTeam.teamLead) await notifyNewAssignment(newTeam.teamLead._id, assignment.audit.auditNumber, hospital?.facilityName || 'Hospital', newAssignment._id);
+  sendAssignmentEmail({ team: newTeam, audit: assignment.audit, hospital, assignment: newAssignment });
   return res.status(201).json({ success: true, message: 'Audit reassigned to the new team.', assignment: newAssignment });
-};
-
-// POST /api/v1/assignments/:id/schedule (team lead)
-const scheduleAudit = async (req, res) => {
-  const { scheduledDate, startTime, expectedDuration, remarks } = req.body;
-
-  if (!scheduledDate || Number.isNaN(new Date(scheduledDate).getTime())) {
-    return res.status(400).json({ success: false, message: 'A valid scheduled date is required.' });
-  }
-  if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(String(startTime || ''))) {
-    return res.status(400).json({ success: false, message: 'Start time is required (HH:MM).' });
-  }
-  const duration = Number(expectedDuration);
-  if (!Number.isFinite(duration) || duration < 0.5) {
-    return res.status(400).json({ success: false, message: 'Expected duration must be at least 0.5 hours.' });
-  }
-
-  const assignment = await Assignment.findById(req.params.id).populate('team').populate('audit');
-
-  if (!assignment) {
-    return res.status(404).json({ success: false, message: 'Assignment not found.' });
-  }
-
-  if (assignment.team.teamLead.toString() !== req.user._id.toString()) {
-    return res.status(403).json({ success: false, message: 'Not authorized.' });
-  }
-
-  if (assignment.status !== 'ACCEPTED') {
-    return res.status(400).json({ success: false, message: 'Assignment must be ACCEPTED before scheduling.' });
-  }
-
-  if (!['ACCEPTED', 'SCHEDULED'].includes(assignment.audit.status)) {
-    return res.status(400).json({ success: false, message: `Audit cannot be scheduled while it is ${assignment.audit.status}.` });
-  }
-
-  // Deactivate old schedules, keeping what they were in the history
-  const previous = await AuditSchedule.find({ audit: assignment.audit._id, status: 'SCHEDULED' });
-  for (const old of previous) {
-    old.status = 'RESCHEDULED';
-    old.scheduleHistory.push({ scheduledDate: old.scheduledDate, startTime: old.startTime, reason: remarks || 'Rescheduled', changedBy: req.user._id, changedAt: new Date() });
-    await old.save();
-  }
-
-  const schedule = await AuditSchedule.create({
-    audit: assignment.audit._id,
-    assignment: assignment._id,
-    scheduledDate: new Date(scheduledDate),
-    startTime,
-    expectedDuration: duration,
-    remarks,
-    status: 'SCHEDULED',
-    createdBy: req.user._id,
-  });
-
-  // Update audit status
-  await Audit.findByIdAndUpdate(assignment.audit._id, {
-    status: 'SCHEDULED',
-    $push: {
-      statusHistory: { status: 'SCHEDULED', changedBy: req.user._id, changedAt: new Date() },
-      activityTimeline: {
-        action: 'AUDIT_SCHEDULED',
-        performedBy: req.user._id,
-        performedByRole: req.user.role,
-        timestamp: new Date(),
-        details: { scheduledDate, startTime, expectedDuration: duration, ...(previous.length ? { rescheduled: true } : {}) },
-      },
-    },
-  });
-
-  return res.status(201).json({ success: true, message: previous.length ? 'Audit rescheduled.' : 'Audit scheduled.', schedule });
 };
 
 // POST /api/v1/assignments/:id/start-audit (team lead)
@@ -619,7 +400,7 @@ const startAudit = async (req, res) => {
     return res.status(404).json({ success: false, message: 'Assignment not found.' });
   }
 
-  if (assignment.team.teamLead.toString() !== req.user._id.toString()) {
+  if (!isTeamLeadOf(assignment.team, req.user)) {
     return res.status(403).json({ success: false, message: 'Not authorized.' });
   }
 
@@ -627,13 +408,13 @@ const startAudit = async (req, res) => {
     return res.status(400).json({ success: false, message: 'Assignment must be accepted before starting the audit.' });
   }
 
-  if (assignment.audit.status !== 'SCHEDULED') {
-    return res.status(400).json({ success: false, message: 'Schedule the audit (date, start time and duration) before starting it.' });
-  }
-
-  const schedule = await AuditSchedule.findOne({ audit: assignment.audit._id, assignment: assignment._id, status: 'SCHEDULED' });
-  if (!schedule) {
-    return res.status(400).json({ success: false, message: 'Schedule the audit (date, start time and duration) before starting it.' });
+  // No scheduling step: the team starts the audit straight after accepting it.
+  // SCHEDULED is still accepted for audits that were scheduled before this rule changed.
+  if (!['ACCEPTED', 'SCHEDULED'].includes(assignment.audit.status)) {
+    const message = assignment.audit.status === 'ON_HOLD'
+      ? 'This audit is on hold by the administrator and cannot be started.'
+      : 'This audit cannot be started in its current status.';
+    return res.status(400).json({ success: false, message });
   }
 
   // Update audit
@@ -663,39 +444,6 @@ const startAudit = async (req, res) => {
   });
 };
 
-// GET /api/v1/assignments/reassignment-requests (admin)
-const getReassignmentRequests = async (req, res) => {
-  const { fromDate, toDate, page = 1, limit = 20 } = req.query;
-  const skip = (parseInt(page) - 1) * parseInt(limit);
-
-  const reqFilter = { status: 'REASSIGNMENT_REQUESTED' };
-  if (fromDate || toDate) {
-    reqFilter.updatedAt = {};
-    if (fromDate) reqFilter.updatedAt.$gte = new Date(fromDate);
-    if (toDate) reqFilter.updatedAt.$lte = new Date(toDate + 'T23:59:59.999Z');
-  }
-
-  const [assignments, total] = await Promise.all([
-    Assignment.find(reqFilter)
-      .populate('audit', 'auditNumber status priority')
-      .populate('hospital', 'facilityName district')
-      .populate('team', 'teamId teamName')
-      .populate('assignedBy', 'name')
-      .sort({ updatedAt: -1 })
-      .skip(skip)
-      .limit(parseInt(limit)),
-    Assignment.countDocuments(reqFilter),
-  ]);
-
-  return res.status(200).json({
-    success: true,
-    total,
-    page: parseInt(page),
-    pages: Math.ceil(total / parseInt(limit)),
-    assignments,
-  });
-};
-
 module.exports = {
   createAssignment,
   createBatchAssignments,
@@ -703,11 +451,6 @@ module.exports = {
   getAssignments,
   getMyAssignments,
   acknowledgeAssignment,
-  requestReassignment,
-  approveReassignment,
-  rejectReassignment,
   manuallyReassign,
-  scheduleAudit,
   startAudit,
-  getReassignmentRequests,
 };

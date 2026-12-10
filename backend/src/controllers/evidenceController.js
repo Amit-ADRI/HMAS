@@ -44,7 +44,7 @@ const fileFilter = (req, file, cb) => {
   if (allowedTypes.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error(`File type '${file.mimetype}' is not allowed.`), false);
+    cb(Object.assign(new Error(`File type '${file.mimetype}' is not allowed.`), { statusCode: 400 }), false);
   }
 };
 

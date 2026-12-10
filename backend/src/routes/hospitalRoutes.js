@@ -19,6 +19,6 @@ router.post('/bulk', authorize('ADMIN'), bulkOperation);
 router.get('/:id', getHospital);
 router.put('/:id', authorize('ADMIN'), updateHospital);
 router.delete('/:id', authorize('ADMIN'), deleteHospital);
-router.get('/:id/audits', getHospitalAuditHistory);
+router.get('/:id/audits', authorize('ADMIN'), getHospitalAuditHistory);
 
 module.exports = router;

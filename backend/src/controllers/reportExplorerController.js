@@ -62,8 +62,9 @@ const basePipeline = () => [
       submittedAt: { $ifNull: ['$report.submittedAt', '$updatedAt'] },
       hasFile: { $cond: [{ $ifNull: ['$report.uploadedFile.filename', false] }, true, false] },
       schedule: {
-        $first: {
-          $filter: { input: '$schedules', as: 'schedule', cond: { $ne: ['$$schedule.status', 'CANCELLED'] } },
+        // Current schedule only: rescheduled/cancelled entries are history; newest wins.
+        $last: {
+          $sortArray: { input: { $filter: { input: '$schedules', as: 'schedule', cond: { $eq: ['$schedule.status', 'SCHEDULED'] } } }, sortBy: { createdAt: 1 } },
         },
       },
     },
@@ -167,6 +168,8 @@ const rowProjection = {
   assignedAt: '$assignment.assignedAt',
   acknowledgedAt: '$assignment.acknowledgedAt',
   scheduledDate: '$schedule.scheduledDate',
+  // When the team pressed Start (there is no separate scheduling step).
+  startedAt: { $last: { $map: { input: { $filter: { input: { $ifNull: ['$activityTimeline', []] }, cond: { $eq: ['$$this.action', 'AUDIT_STARTED'] } } }, in: '$$this.timestamp' } } },
   uploadedFile: { originalName: '$report.uploadedFile.originalName', size: '$report.uploadedFile.size' },
 };
 
@@ -338,10 +341,10 @@ const exportReports = async (req, res) => {
     'Team Lead': row.teamLead || '',
     'Submitted By': row.submittedBy || '',
     'Audit Created': fmtDate(row.createdAt),
-    'Target Date': fmtDate(row.targetDate),
+    'Target Assigned': fmtDate(row.targetDate),
     'Assigned On': fmtDate(row.assignedAt),
     'Accepted On': fmtDate(row.acknowledgedAt),
-    'Scheduled Visit': fmtDate(row.scheduledDate),
+    'Audit Started': fmtDate(row.startedAt),
     'Turnaround (days)': row.turnaroundDays ?? '',
     'Report File': row.uploadedFile?.originalName || '',
   }));

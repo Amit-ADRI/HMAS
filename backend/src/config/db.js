@@ -17,6 +17,23 @@ const connectDB = async (retryCount = 0) => {
       console.error(`[migration] final-submission failed: ${migrationError.message}`);
     }
 
+    try {
+      // An old TTL index on refreshTokens.createdAt deleted whole user accounts 7 days after login.
+      const indexes = await mongoose.connection.collection('users').indexes();
+      if (indexes.some((index) => index.name === 'refreshTokens.createdAt_1')) {
+        await mongoose.connection.collection('users').dropIndex('refreshTokens.createdAt_1');
+        console.log('[migration] dropped users TTL index refreshTokens.createdAt_1');
+      }
+    } catch (migrationError) {
+      console.error(`[migration] users TTL index drop failed: ${migrationError.message}`);
+    }
+
+    try {
+      await require('../utils/migrateDataConsistency').migrateDataConsistency();
+    } catch (migrationError) {
+      console.error(`[migration] data-consistency failed: ${migrationError.message}`);
+    }
+
     mongoose.connection.on('disconnected', () => {
       console.warn('MongoDB disconnected. Attempting to reconnect...');
     });

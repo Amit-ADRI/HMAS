@@ -33,7 +33,7 @@ const importUpload = multer({
     if (allowed.includes(ext) || allowedMimes.includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Only CSV or Excel (.xlsx/.xls) files are supported for import.'));
+      cb(Object.assign(new Error('Only CSV or Excel (.xlsx/.xls) files are supported for import.'), { statusCode: 400 }));
     }
   },
   limits: { fileSize: 20 * 1024 * 1024 }, // 20 MB
@@ -74,10 +74,10 @@ const mapRowToHospital = (row) => {
     facilityId: (row['Facility ID'] || row.facilityId || row.facility_id || '').trim(),
     facilityName: (row['Facility Name'] || row.facilityName || row.facility_name || '').trim(),
     facilityType: (row['Facility Type'] || row.facilityType || row.facility_type || '').trim(),
-    state: (row['State'] || row.state || '').trim(),
+    state: 'Bihar',
     district: (row['District'] || row.district || '').trim(),
     specialities,
-    hospitalType: (row['Hospital Type'] || row.hospitalType || row.hospital_type || '').trim(),
+    hospitalType: ((type) => (type.toLowerCase() === 'government' ? 'Public' : type))((row['Hospital Type'] || row.hospitalType || row.hospital_type || '').trim()),
     totalBedStrength: parseInt(row['Total Bed Strength'] || row.totalBedStrength || row['Total Beds'] || 0, 10) || undefined,
     nodalOfficerName: (row['Nodal Officer Name'] || row.nodalOfficerName || '').trim(),
     nodalOfficerNumber: String(row['Nodal Officer Number'] || row.nodalOfficerNumber || '').trim(),
@@ -97,7 +97,6 @@ const validateRow = (data, rowNumber) => {
   const errors = [];
   if (!data.facilityId) errors.push({ field: 'facilityId', error: 'Required field missing' });
   if (!data.facilityName) errors.push({ field: 'facilityName', error: 'Required field missing' });
-  if (!data.state) errors.push({ field: 'state', error: 'Required field missing' });
   if (!data.district) errors.push({ field: 'district', error: 'Required field missing' });
   return errors;
 };

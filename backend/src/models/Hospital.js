@@ -18,9 +18,11 @@ const hospitalSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // AMS covers Bihar only: whatever a form or import sends, the state is Bihar.
     state: {
       type: String,
-      required: [true, 'State is required'],
+      default: 'Bihar',
+      set: () => 'Bihar',
       trim: true,
       index: true,
     },
@@ -34,9 +36,11 @@ const hospitalSchema = new mongoose.Schema(
       type: [String],
       default: [],
     },
+    // "Government" hospitals are called "Public"; older forms and import files may still send "Government".
     hospitalType: {
       type: String,
       trim: true,
+      set: (value) => (typeof value === 'string' && value.trim().toLowerCase() === 'government' ? 'Public' : value),
     },
     totalBedStrength: {
       type: Number,

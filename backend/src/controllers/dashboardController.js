@@ -4,11 +4,12 @@ const Hospital = require('../models/Hospital');
 const Team = require('../models/Team');
 const Notification = require('../models/Notification');
 const AuditSchedule = require('../models/AuditSchedule');
+const { overdueFilter, CLOSED_AUDIT_STATUSES } = require('../utils/auditRules');
 
 // GET /api/v1/dashboard/admin  (admin only)
 const getAdminDashboard = async (req, res) => {
   const now = new Date();
-  const { date, month, year } = req.query;
+  const { date, month, year, auditType } = req.query;
   const auditDateFilter = {};
   let selectedPeriod = 'All time';
   if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
@@ -25,11 +26,18 @@ const getAdminDashboard = async (req, res) => {
     selectedPeriod = year;
   }
 
+  // Optional audit type filter (Beneficiary Live Audit / Hospital Audit). Totals per type are always
+  // returned for the selector, limited only by the chosen period.
+  const periodFilter = { ...auditDateFilter };
+  const selectedType = Audit.AUDIT_TYPES.includes(auditType) ? auditType : null;
+  if (selectedType) auditDateFilter.auditType = selectedType;
+  // Assignments are counted only for audits of the selected type.
+  const typeAssignmentFilter = selectedType ? { audit: { $in: await Audit.find({ auditType: selectedType }).distinct('_id') } } : {};
+
   const [
     totalHospitals,
     auditStatusCounts,
     overdueAudits,
-    reassignmentRequests,
     monthlyTrend,
     districtWise,
     allTeams,
@@ -43,19 +51,12 @@ const getAdminDashboard = async (req, res) => {
     ]),
 
     // Overdue: targetDate past and not in terminal status
-    Audit.countDocuments({
-      ...auditDateFilter,
-      targetDate: { $lt: now },
-      status: { $nin: ['COMPLETED', 'SUBMITTED', 'CANCELLED'] },
-    }),
-
-    // Pending reassignment requests (from Assignment collection)
-    Assignment.countDocuments({ status: 'REASSIGNMENT_REQUESTED' }),
+    Audit.countDocuments({ ...auditDateFilter, ...overdueFilter() }),
 
     // Monthly trend: audits created in last 12 months, grouped by month
     Audit.aggregate([
       {
-        $match: Object.keys(auditDateFilter).length ? auditDateFilter : { createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11)) } },
+        $match: auditDateFilter.createdAt ? auditDateFilter : { ...auditDateFilter, createdAt: { $gte: new Date(new Date().setMonth(new Date().getMonth() - 11)) } },
       },
       {
         $group: {
@@ -90,6 +91,12 @@ const getAdminDashboard = async (req, res) => {
     Team.find({ isActive: true }).populate('teamLead', 'name email'),
   ]);
 
+  const typeCounts = await Audit.aggregate([
+    ...(Object.keys(periodFilter).length ? [{ $match: periodFilter }] : []),
+    { $group: { _id: '$auditType', count: { $sum: 1 } } },
+  ]);
+  const byAuditType = Object.fromEntries(Audit.AUDIT_TYPES.map((type) => [type, typeCounts.find((row) => row._id === type)?.count || 0]));
+
   // Build status map from aggregation
   const statusMap = {};
   auditStatusCounts.forEach((s) => {
@@ -103,27 +110,31 @@ const getAdminDashboard = async (req, res) => {
   const teamWorkload = await Promise.all(
     allTeams.map(async (team) => {
       const [activeCount, upcomingCount, totalAssignments, closedCount] = await Promise.all([
-        // Active = ACCEPTED + SCHEDULED + IN_PROGRESS assignments for this team
-        Assignment.countDocuments({
-          team: team._id,
-          status: { $in: ['ACCEPTED', 'SCHEDULED', 'IN_PROGRESS'] },
-        }),
+        // Active = assignments of this team (new or accepted) whose audit is still open
+        Assignment.aggregate([
+          { $match: { ...typeAssignmentFilter, team: team._id, status: { $in: ['PENDING', 'ACCEPTED'] } } },
+          { $lookup: { from: 'audits', localField: 'audit', foreignField: '_id', as: 'auditDoc' } },
+          { $unwind: '$auditDoc' },
+          { $match: { 'auditDoc.status': { $nin: CLOSED_AUDIT_STATUSES } } },
+          { $count: 'count' },
+        ]).then((rows) => rows[0]?.count || 0),
         // Upcoming = SCHEDULED assignments where scheduledDate is in the future
         AuditSchedule.countDocuments({
           status: 'SCHEDULED',
           scheduledDate: { $gte: new Date() },
           assignment: {
-            $in: await Assignment.find({ team: team._id, status: 'ACCEPTED' }).distinct('_id'),
+            $in: await Assignment.find({ ...typeAssignmentFilter, team: team._id, status: 'ACCEPTED' }).distinct('_id'),
           },
         }),
         // Total non-cancelled, non-reassigned
         Assignment.countDocuments({
+          ...typeAssignmentFilter,
           team: team._id,
           status: { $nin: ['CANCELLED', 'REASSIGNED'] },
         }),
         // Done = audits whose current assignment belongs to this team and whose report is submitted (final)
         Assignment.aggregate([
-          { $match: { team: team._id, status: { $nin: ['CANCELLED', 'REASSIGNED'] } } },
+          { $match: { ...typeAssignmentFilter, team: team._id, status: { $nin: ['CANCELLED', 'REASSIGNED'] } } },
           {
             $lookup: {
               from: 'audits',
@@ -177,13 +188,14 @@ const getAdminDashboard = async (req, res) => {
         submitted: statusMap['SUBMITTED'] || 0,
         onHold: statusMap['ON_HOLD'] || 0,
         overdue: overdueAudits,
-        reassignmentRequests,
         cancelled: statusMap['CANCELLED'] || 0,
       },
       teamWorkload,
       monthlyTrend: formattedMonthlyTrend,
       districtWise: districtWise.map((d) => ({ district: d._id, count: d.count })),
       selectedPeriod,
+      auditType: selectedType,
+      byAuditType,
     },
   });
 };
@@ -242,11 +254,7 @@ const getTeamLeadDashboard = async (req, res) => {
   });
 
   // Overdue: audits for this team that have passed targetDate and are not closed
-  const overdueAudits = await Audit.countDocuments({
-    _id: { $in: teamAuditIds },
-    targetDate: { $lt: now },
-    status: { $nin: ['COMPLETED', 'SUBMITTED', 'CANCELLED'] },
-  });
+  const overdueAudits = await Audit.countDocuments({ _id: { $in: teamAuditIds }, ...overdueFilter() });
 
   // Upcoming visits (next 14 days) — scheduled audits with a schedule record
   const acceptedAuditIds = await Assignment.find({
@@ -288,7 +296,8 @@ const getTeamLeadDashboard = async (req, res) => {
     data: {
       stats: {
         newAssignments: statusMap['PENDING'] || 0,
-        accepted: statusMap['ACCEPTED'] || 0,
+        // Accepted and waiting to be scheduled (not every accepted assignment ever).
+        accepted: auditStatusMap['ACCEPTED'] || 0,
         scheduled: auditStatusMap['SCHEDULED'] || 0,
         inProgress: auditStatusMap['IN_PROGRESS'] || 0,
         completed: auditStatusMap['COMPLETED'] || 0,

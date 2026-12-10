@@ -67,7 +67,9 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
   const audit = detail?.audit || {};
   const hospital = audit.hospital || row.hospital || {};
   const assignment = detail?.assignment;
-  const schedule = detail?.schedule;
+  // Started = when the team pressed Start (no separate scheduling step).
+  const startedEvent = [...timeline].reverse().find((event) => event.action === 'AUDIT_STARTED');
+  const startedAt = startedEvent?.details?.startedAt || startedEvent?.timestamp || row.startedAt;
   const report = detail?.report;
   const evidence = detail?.evidence || [];
   const safeNumber = String(row.auditNumber || 'audit').replace(/[^a-z0-9-_]/gi, '_');
@@ -158,19 +160,19 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
             ['Instructions', audit.instructions],
             ['Created', formatDateTime(row.createdAt)],
             ['Created by', audit.createdBy?.name],
-            ['Target date', formatDate(row.targetDate)],
+            ['Target assigned', formatDate(row.targetDate)],
             ['Batch', row.auditBatchId],
           ]} />
         </section>
 
         <section className="rx-section">
-          <h3>Team &amp; schedule</h3>
+          <h3>Team</h3>
           <KV items={[
             ['Team', row.team?.teamName ? `${row.team.teamName}${row.team.teamId ? ` (${row.team.teamId})` : ''}` : null],
             ['Team lead', row.teamLead],
             ['Assigned', formatDateTime(row.assignedAt)],
             ['Accepted', row.acknowledgedAt ? formatDateTime(row.acknowledgedAt) : null],
-            ['Scheduled visit', schedule ? `${formatDate(schedule.scheduledDate)}${schedule.startTime ? ` at ${schedule.startTime}` : ''}${schedule.expectedDuration ? ` · ${schedule.expectedDuration} h` : ''}` : (row.scheduledDate ? formatDate(row.scheduledDate) : 'Not scheduled')],
+            ['Audit started', startedAt ? formatDateTime(startedAt) : 'Not started'],
             ['Assigned by', assignment?.assignedBy?.name],
           ]} />
         </section>

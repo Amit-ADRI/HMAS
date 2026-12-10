@@ -33,15 +33,17 @@ export default function HospitalDetailPage() {
   const [auditsLoading, setAuditsLoading] = useState(false);
   const [error, setError] = useState('');
 
+  const [auditTotal, setAuditTotal] = useState(0);
   useEffect(() => {
     const fetchData = async () => {
       try {
         const [hRes, aRes] = await Promise.all([
           api.get(`/v1/hospitals/${id}`),
-          api.get(`/v1/hospitals/${id}/audits`),
+          api.get(`/v1/hospitals/${id}/audits?limit=100`),
         ]);
         setHospital(hRes.hospital);
         setAudits(aRes.audits || []);
+        setAuditTotal(aRes.total ?? (aRes.audits || []).length);
       } catch (err) {
         setError(err.message);
       } finally {
@@ -78,7 +80,7 @@ export default function HospitalDetailPage() {
       <Tabs defaultValue="overview">
         <TabsList className="mb-6">
           <TabsTrigger value="overview"><Building2 className="w-4 h-4 mr-2" />Overview</TabsTrigger>
-          <TabsTrigger value="audits"><ClipboardList className="w-4 h-4 mr-2" />Audits ({audits.length})</TabsTrigger>
+          <TabsTrigger value="audits"><ClipboardList className="w-4 h-4 mr-2" />Audits ({auditTotal})</TabsTrigger>
           <TabsTrigger value="documents"><FileText className="w-4 h-4 mr-2" />Documents</TabsTrigger>
           <TabsTrigger value="activity"><Activity className="w-4 h-4 mr-2" />Activity</TabsTrigger>
         </TabsList>
@@ -120,7 +122,7 @@ export default function HospitalDetailPage() {
                 <InfoRow label="Audit Priority" value={hospital.auditPriority ? <PriorityBadge priority={hospital.auditPriority} /> : '-'} />
                 <InfoRow label="Risk Category" value={hospital.riskCategory || '-'} />
                 <InfoRow label="Last Audit" value={formatDate(hospital.lastAuditDate)} />
-                <InfoRow label="Total Audits" value={audits.length} />
+                <InfoRow label="Total Audits" value={auditTotal} />
                 <InfoRow label="Added On" value={formatDate(hospital.createdAt)} />
               </CardContent>
             </Card>
@@ -147,7 +149,7 @@ export default function HospitalDetailPage() {
                     <TableHead>Type</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Priority</TableHead>
-                    <TableHead>Target Date</TableHead>
+                    <TableHead>Target Assigned</TableHead>
                     <TableHead>Team</TableHead>
                     <TableHead>Actions</TableHead>
                   </TableRow>

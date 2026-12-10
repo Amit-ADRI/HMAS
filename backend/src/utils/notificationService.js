@@ -42,28 +42,6 @@ const notifyReportSubmitted = async (adminId, auditNumber, hospitalName, reportI
   });
 };
 
-const notifyReassignmentRequested = async (adminId, auditNumber, teamName, reason, assignmentId) => {
-  return createNotification({
-    recipientId: adminId,
-    type: 'REASSIGNMENT_REQUESTED',
-    title: 'Reassignment Requested',
-    message: `Team "${teamName}" has requested reassignment for audit ${auditNumber}. Reason: ${reason}`,
-    relatedEntity: 'Assignment',
-    relatedEntityId: assignmentId,
-  });
-};
-
-const notifyReassignmentApproved = async (teamLeadId, auditNumber, assignmentId) => {
-  return createNotification({
-    recipientId: teamLeadId,
-    type: 'REASSIGNMENT_APPROVED',
-    title: 'Reassignment Approved',
-    message: `Your reassignment request for audit ${auditNumber} has been approved.`,
-    relatedEntity: 'Assignment',
-    relatedEntityId: assignmentId,
-  });
-};
-
 const notifyAuditCancelled = async (teamLeadId, auditNumber, reason, auditId) => {
   return createNotification({
     recipientId: teamLeadId,
@@ -80,7 +58,5 @@ module.exports = {
   notifyNewAssignment,
   notifyBatchAssignment,
   notifyReportSubmitted,
-  notifyReassignmentRequested,
-  notifyReassignmentApproved,
   notifyAuditCancelled,
 };

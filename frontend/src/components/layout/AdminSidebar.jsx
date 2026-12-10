@@ -10,18 +10,18 @@ import {
 const nav = [
   { label: 'Dashboard', href: '/admin/dashboard', icon: LayoutDashboard },
   {
-    label: 'Hospitals', icon: Building2,
-    children: [
-      { label: 'All Hospitals', href: '/admin/hospitals' },
-    ]
-  },
-  {
     label: 'Audits', icon: ClipboardList,
     children: [
       { label: 'All Audits', href: '/admin/audits' },
       { label: 'Create Audit', href: '/admin/audits/create' },
       { label: 'Assignments', href: '/admin/assignments' },
-      { label: 'Reassignment Requests', href: '/admin/reassignments' },
+      { label: 'Reassignments', href: '/admin/reassignments' },
+    ]
+  },
+  {
+    label: 'Hospitals', icon: Building2,
+    children: [
+      { label: 'All Hospitals', href: '/admin/hospitals' },
     ]
   },
   { label: 'Teams', href: '/admin/teams', icon: Users },
@@ -41,7 +41,7 @@ export function AdminSidebar() {
   return (
     <aside className="rail">
       <div className="rail-brand">
-        AMS
+        AO BSSS
         <span>Audit Management System</span>
       </div>
 

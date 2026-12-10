@@ -185,7 +185,7 @@ export default function TeamDetailPage() {
                     <TableHead>Hospital</TableHead>
                     <TableHead>Status</TableHead>
                     <TableHead>Assigned Date</TableHead>
-                    <TableHead>Scheduled Date</TableHead>
+                    <TableHead>Expected Audit Date</TableHead>
                     <TableHead>Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -193,10 +193,10 @@ export default function TeamDetailPage() {
                   {assignments.map((a) => (
                     <TableRow key={a._id || a.id}>
                       <TableCell className="font-mono text-xs">{a.audit?.auditNumber || '-'}</TableCell>
-                      <TableCell className="text-sm">{a.audit?.hospital?.facilityName || '-'}</TableCell>
+                      <TableCell className="text-sm">{a.hospital?.facilityName || '-'}</TableCell>
                       <TableCell><StatusBadge status={a.status} /></TableCell>
                       <TableCell className="text-sm">{formatDateTime(a.assignedAt)}</TableCell>
-                      <TableCell className="text-sm">{formatDate(a.scheduledDate)}</TableCell>
+                      <TableCell className="text-sm">{a.expectedAuditDate ? formatDate(a.expectedAuditDate) : '-'}</TableCell>
                       <TableCell>
                         {a.audit && (
                           <Link href={`/admin/audits/${a.audit._id || a.auditId}`}>

@@ -1,5 +1,7 @@
 const Hospital = require('../models/Hospital');
 const Audit = require('../models/Audit');
+const Assignment = require('../models/Assignment');
+const { hospitalsAtYearlyLimit } = require('../utils/auditRules');
 const { logAction } = require('../utils/auditLogger');
 
 // Generate a facility ID from state and district
@@ -50,6 +52,8 @@ const getHospitals = async (req, res) => {
   if (hospitalType) filter.hospitalType = hospitalType;
   if (auditPriority) filter.auditPriority = auditPriority;
   if (riskCategory) filter.riskCategory = riskCategory;
+  // auditable=true: leave out hospitals that already reached the yearly audit limit (audit creation page).
+  if (req.query.auditable === 'true') filter._id = { $nin: await hospitalsAtYearlyLimit() };
 
   if (req.query.speciality) filter.specialities = { $regex: req.query.speciality, $options: 'i' };
 
@@ -200,9 +204,20 @@ const getHospitalAuditHistory = async (req, res) => {
       .sort({ createdAt: -1 })
       .skip(skip)
       .limit(parseInt(limit))
-      .populate('createdBy', 'name email'),
+      .populate('createdBy', 'name email')
+      .lean(),
     Audit.countDocuments({ hospital: id }),
   ]);
+
+  // Attach the team currently responsible for each audit (latest assignment that was not moved away).
+  const assignments = await Assignment.find({ audit: { $in: audits.map((a) => a._id) }, status: { $ne: 'REASSIGNED' } })
+    .sort({ createdAt: -1 })
+    .populate('team', 'teamName')
+    .select('audit team status assignmentId expectedAuditDate')
+    .lean();
+  const byAudit = new Map();
+  assignments.forEach((asg) => { const key = String(asg.audit); if (!byAudit.has(key)) byAudit.set(key, asg); });
+  audits.forEach((audit) => { audit.assignment = byAudit.get(String(audit._id)) || null; });
 
   return res.status(200).json({
     success: true,

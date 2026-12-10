@@ -11,7 +11,7 @@ const pad = (n) => String(n).padStart(2, '0');
 
 const seed = async () => {
   await connectDB();
-  console.log('\n--- AMS Seeder ---\n');
+  console.log('\n--- AO BSSS Seeder ---\n');
 
   // Clean existing data
   await User.deleteMany({});
@@ -24,8 +24,8 @@ const seed = async () => {
   const adminUserId = await generateUserId();
   const admin = await User.create({
     userId: adminUserId,
-    name: 'AMS Administrator',
-    email: 'admin@hams.gov.in',
+    name: 'AO BSSS',
+    email: 'ao@bsss.gov.in',
     mobile: '9000000001',
     role: 'ADMIN',
     passwordHash: 'Admin@1234',
@@ -77,7 +77,7 @@ const seed = async () => {
       facilityType: 'Medical College Hospital',
       state: 'Bihar', district: 'Patna',
       specialities: ['General Medicine', 'Surgery', 'Orthopedics', 'Pediatrics', 'Gynecology'],
-      hospitalType: 'Government', totalBedStrength: 1500,
+      hospitalType: 'Public', totalBedStrength: 1500,
       nodalOfficerName: 'Dr. Amit Sharma', nodalOfficerNumber: '9811000001',
       nodalOfficerEmail: 'nodal.pmch@gov.in', schemeCode: 'PMCH-BIH-001',
       address: 'Ashok Rajpath, Patna, Bihar', pinCode: '800004',
@@ -90,7 +90,7 @@ const seed = async () => {
       facilityType: 'Medical College Hospital',
       state: 'Bihar', district: 'Gaya',
       specialities: ['General Medicine', 'Surgery', 'Dermatology'],
-      hospitalType: 'Government', totalBedStrength: 800,
+      hospitalType: 'Public', totalBedStrength: 800,
       nodalOfficerName: 'Dr. Sunita Devi', nodalOfficerNumber: '9811000002',
       nodalOfficerEmail: 'nodal.anmmc@gov.in', schemeCode: 'ANMMC-BIH-001',
       address: 'Sherghati Road, Gaya, Bihar', pinCode: '823001',
@@ -103,7 +103,7 @@ const seed = async () => {
       facilityType: 'Medical College Hospital',
       state: 'Bihar', district: 'Muzaffarpur',
       specialities: ['General Medicine', 'Pediatrics', 'ENT', 'Ophthalmology'],
-      hospitalType: 'Government', totalBedStrength: 1000,
+      hospitalType: 'Public', totalBedStrength: 1000,
       nodalOfficerName: 'Dr. Rakesh Prasad', nodalOfficerNumber: '9811000003',
       nodalOfficerEmail: 'nodal.skmch@gov.in', schemeCode: 'SKMCH-BIH-001',
       address: 'Umanagar, Muzaffarpur, Bihar', pinCode: '842004',
@@ -116,7 +116,7 @@ const seed = async () => {
       facilityType: 'Sadar Hospital',
       state: 'Bihar', district: 'Nalanda',
       specialities: ['General Medicine', 'Surgery', 'Gynecology'],
-      hospitalType: 'Government', totalBedStrength: 200,
+      hospitalType: 'Public', totalBedStrength: 200,
       nodalOfficerName: 'Dr. Meena Kumari', nodalOfficerNumber: '9811000004',
       nodalOfficerEmail: 'nodal.nalanda.sdh@gov.in', schemeCode: 'SDH-NAL-001',
       address: 'Biharsharif, Nalanda, Bihar', pinCode: '803101',
@@ -129,7 +129,7 @@ const seed = async () => {
       facilityType: 'Medical College Hospital',
       state: 'Bihar', district: 'Bhagalpur',
       specialities: ['General Medicine', 'Surgery', 'Neurology', 'Cardiology'],
-      hospitalType: 'Government', totalBedStrength: 900,
+      hospitalType: 'Public', totalBedStrength: 900,
       nodalOfficerName: 'Dr. Suresh Singh', nodalOfficerNumber: '9811000005',
       nodalOfficerEmail: 'nodal.jlnmc@gov.in', schemeCode: 'JLNMC-BIH-001',
       address: 'Bhagalpur, Bihar', pinCode: '812001',
@@ -147,13 +147,12 @@ const seed = async () => {
   // ── Default settings ────────────────────────────────────────────────────
   const defaultSettings = [
     { key: 'districts', value: ['Patna', 'Gaya', 'Muzaffarpur', 'Nalanda', 'Bhagalpur', 'Darbhanga', 'Purnia', 'Begusarai', 'Sitamarhi', 'Vaishali'], description: 'List of districts for hospital filtering' },
-    { key: 'hospitalTypes', value: ['Government', 'Private', 'Trust/NGO', 'Central Government', 'Semi-Government'], description: 'Types of hospitals' },
+    { key: 'hospitalTypes', value: ['Public', 'Private', 'Trust/NGO', 'Central Government', 'Semi-Government'], description: 'Types of hospitals' },
     { key: 'facilityTypes', value: ['Medical College Hospital', 'Sadar Hospital', 'Sub-Divisional Hospital', 'Primary Health Centre', 'Community Health Centre', 'District Hospital', 'Referral Hospital', 'Specialty Hospital'], description: 'Types of facilities' },
     { key: 'specialities', value: ['General Medicine', 'Surgery', 'Pediatrics', 'Gynecology', 'Orthopedics', 'ENT', 'Ophthalmology', 'Dermatology', 'Cardiology', 'Neurology', 'Psychiatry', 'Radiology', 'Anesthesia', 'Pathology'], description: 'Medical specialities' },
     { key: 'schemes', value: ['PMJAY', 'NABH', 'NHM', 'PMCH Scheme', 'State Health Mission'], description: 'Government health schemes' },
-    { key: 'auditTypes', value: ['Routine', 'Surprise', 'Complaint', 'Follow-up', 'Re-audit', 'Special', 'Verification'], description: 'Types of audits' },
+    { key: 'auditTypes', value: ['Beneficiary Live Audit', 'Hospital Audit'], description: 'Types of audits' },
     { key: 'priorities', value: ['Low', 'Normal', 'High', 'Critical'], description: 'Priority levels' },
-    { key: 'reassignmentReasons', value: ['Team member unavailable due to illness', 'Conflict of interest', 'Expertise mismatch', 'Logistical constraints', 'Prior commitment', 'Natural disaster in area', 'Other'], description: 'Reasons for requesting reassignment' },
     { key: 'rescheduleReasons', value: ['Hospital not ready', 'Team member unavailable', 'Weather conditions', 'Travel disruption', 'Administrative requirement', 'Other'], description: 'Reasons for rescheduling an audit' },
     { key: 'acknowledgementTimeoutHours', value: 24, description: 'Hours within which team lead must acknowledge assignment' },
   ];
@@ -164,7 +163,7 @@ const seed = async () => {
 
   console.log(`\nSeeded ${defaultSettings.length} default settings.`);
   console.log('\n=== Seeding Complete ===\n');
-  console.log('Admin   : admin@hams.gov.in  / Admin@1234');
+  console.log('Admin   : ao@bsss.gov.in  / Admin@1234');
   console.log('Teams   : t01@hams.gov.in … t20@hams.gov.in  / Team@1234');
   console.log('          (team names: T-01 … T-20)\n');
 

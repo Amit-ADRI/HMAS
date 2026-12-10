@@ -113,7 +113,7 @@ export default function TeamsPage() {
                 <TableHead>Team Name</TableHead>
                 <TableHead>Team Lead</TableHead>
                 <TableHead>Members</TableHead>
-                <TableHead>Upcoming</TableHead>
+                <TableHead>Active audits</TableHead>
                 <TableHead>Availability</TableHead>
                 <TableHead className="w-16">Actions</TableHead>
               </TableRow>
@@ -126,7 +126,7 @@ export default function TeamsPage() {
                     <TableCell className="font-semibold">{team.teamName}</TableCell>
                     <TableCell className="text-sm">{team.teamLead?.name || '-'}</TableCell>
                     <TableCell className="text-sm">{team.memberCount || team.members?.length || 0}</TableCell>
-                    <TableCell className="text-sm">{team.upcomingAudits || 0}</TableCell>
+                    <TableCell className="text-sm">{team.activeAssignments ?? 0}</TableCell>
                     <TableCell>{getAvailabilityBadge(team)}</TableCell>
                     <TableCell className="flex  items-center ">
                       <Link href={`/admin/teams/${tId}`}>

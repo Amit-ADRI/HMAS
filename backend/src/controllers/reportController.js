@@ -13,6 +13,7 @@ const Team = require('../models/Team');
 const User = require('../models/User');
 const { notifyReportSubmitted } = require('../utils/notificationService');
 const { logAction } = require('../utils/auditLogger');
+const { sendReportSubmittedEmail } = require('../utils/mailer');
 
 const teamLeadOwnsAudit = async (userId, auditId) => {
   const team = await Team.findOne({ teamLead: userId, isActive: true });
@@ -30,13 +31,13 @@ const downloadReportPdf = async (req, res) => {
   ]);
   res.setHeader('Content-Type', 'application/pdf');
   res.setHeader('Content-Disposition', `attachment; filename="${audit.auditNumber.replace(/[^a-z0-9-_]/gi, '_')}.pdf"`);
-  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Audit Report ${audit.auditNumber}`, Author: 'AMS' } });
+  const doc = new PDFDocument({ size: 'A4', margin: 48, bufferPages: true, info: { Title: `Audit Report ${audit.auditNumber}`, Author: 'AO BSSS' } });
   doc.pipe(res);
   const pageWidth = doc.page.width - 96;
   const addHeader = () => {
     doc.rect(48, 42, pageWidth, 54).fill('#1e3a8a');
     doc.fillColor('#ffffff').font('Helvetica-Bold').fontSize(18).text('HOSPITAL AUDIT REPORT', 64, 57);
-    doc.font('Helvetica').fontSize(9).text('Audit Management System (AMS)', 64, 79);
+    doc.font('Helvetica').fontSize(9).text('AO BSSS', 64, 79);
     doc.fillColor('#334155').font('Helvetica-Bold').fontSize(10).text(audit.auditNumber, 400, 62, { width: 130, align: 'right' });
     doc.y = 116;
   };
@@ -48,7 +49,7 @@ const downloadReportPdf = async (req, res) => {
   doc.fillColor('#64748b').font('Helvetica').fontSize(9).text(`Report generated ${new Date().toLocaleString('en-IN')}`, { align: 'center' });
   section('Audit & Hospital Overview');
   const overviewY = doc.y;
-  field('Audit status', audit.status, 48, overviewY, 220); field('Target date', audit.targetDate ? new Date(audit.targetDate).toLocaleDateString('en-IN') : '-', 300, overviewY, 230);
+  field('Audit status', audit.status, 48, overviewY, 220); field('Target assigned', audit.targetDate ? new Date(audit.targetDate).toLocaleDateString('en-IN') : '-', 300, overviewY, 230);
   field('Facility ID', audit.hospital?.facilityId, 48, overviewY + 35, 220); field('District / State', `${audit.hospital?.district || '-'} / ${audit.hospital?.state || 'Bihar'}`, 300, overviewY + 35, 230);
   doc.y = overviewY + 112;
   section('Assigned Team');
@@ -70,10 +71,10 @@ const downloadReportPdf = async (req, res) => {
   findings.forEach((finding, index) => { needSpace(66); const color = finding.severity === 'Critical' ? '#b91c1c' : finding.severity === 'High' ? '#c2410c' : '#1d4ed8'; doc.roundedRect(48, doc.y, 499, 54, 4).fill('#f8fafc'); doc.fillColor(color).font('Helvetica-Bold').fontSize(9).text(`${index + 1}. ${finding.severity} — ${finding.category}`, 60, doc.y + 10); doc.fillColor('#0f172a').font('Helvetica').fontSize(9).text(finding.observation || '-', 60, doc.y + 23, { width: 470, height: 15 }); if (finding.recommendation) doc.fillColor('#475569').fontSize(8).text(`Recommendation: ${finding.recommendation}`, 60, doc.y + 37, { width: 470 }); doc.y += 60; });
   section(`Evidence Register (${evidence.length})`);
   if (!evidence.length) doc.fillColor('#64748b').font('Helvetica').fontSize(10).text('No evidence files were uploaded.');
-  evidence.forEach((item, index) => { needSpace(190); doc.fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(10).text(`${index + 1}. ${item.originalName || 'Evidence file'}`); doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`${item.fileType || 'file'}  •  ${item.uploadedAt ? new Date(item.uploadedAt).toLocaleString('en-IN') : '-'}${item.description ? `  •  ${item.description}` : ''}`); const imagePath = item.storageKey ? path.join(__dirname, '../../..', item.storageKey) : null; if (imagePath && /^image\/(jpeg|png)$/i.test(item.fileType || '') && fs.existsSync(imagePath)) { try { doc.moveDown(0.5); doc.image(imagePath, { fit: [360, 145], align: 'center' }); doc.moveDown(0.5); } catch { doc.fillColor('#64748b').fontSize(8).text('Image preview could not be embedded; file remains available in AMS.'); } } else { doc.moveDown(0.5); doc.fillColor('#64748b').fontSize(8).text('Preview unavailable for this file type. Download the file from the Evidence section in AMS.'); doc.moveDown(0.5); } });
+  evidence.forEach((item, index) => { needSpace(190); doc.fillColor('#1e3a8a').font('Helvetica-Bold').fontSize(10).text(`${index + 1}. ${item.originalName || 'Evidence file'}`); doc.fillColor('#475569').font('Helvetica').fontSize(8).text(`${item.fileType || 'file'}  •  ${item.uploadedAt ? new Date(item.uploadedAt).toLocaleString('en-IN') : '-'}${item.description ? `  •  ${item.description}` : ''}`); const imagePath = item.storageKey ? path.join(__dirname, '../../..', item.storageKey) : null; if (imagePath && /^image\/(jpeg|png)$/i.test(item.fileType || '') && fs.existsSync(imagePath)) { try { doc.moveDown(0.5); doc.image(imagePath, { fit: [360, 145], align: 'center' }); doc.moveDown(0.5); } catch { doc.fillColor('#64748b').fontSize(8).text('Image preview could not be embedded; file remains available in AO BSSS.'); } } else { doc.moveDown(0.5); doc.fillColor('#64748b').fontSize(8).text('Preview unavailable for this file type. Download the file from the Evidence section in AO BSSS.'); doc.moveDown(0.5); } });
   */
   const range = doc.bufferedPageRange();
-  for (let index = 0; index < range.count; index += 1) { doc.switchToPage(index); doc.fillColor('#64748b').font('Helvetica').fontSize(8).text(`AMS • ${audit.auditNumber} • Page ${index + 1} of ${range.count}`, 48, 800, { width: pageWidth, align: 'center' }); }
+  for (let index = 0; index < range.count; index += 1) { doc.switchToPage(index); doc.fillColor('#64748b').font('Helvetica').fontSize(8).text(`AO BSSS • ${audit.auditNumber} • Page ${index + 1} of ${range.count}`, 48, 800, { width: pageWidth, align: 'center' }); }
   doc.end();
 };
 
@@ -245,6 +246,8 @@ const submitReport = async (req, res) => {
     details: { final: true, isSuspicious: audit.isSuspicious, ...(remarks ? { remarks } : {}) },
   });
   await audit.save();
+  // The visit is done: close its schedule so it no longer counts as upcoming.
+  await AuditSchedule.updateMany({ audit: audit._id, status: 'SCHEDULED' }, { status: 'COMPLETED' });
 
   await require('../models/Hospital').findByIdAndUpdate(audit.hospital._id, {
     lastAuditDate: submittedAt,
@@ -270,6 +273,12 @@ const submitReport = async (req, res) => {
     )
   );
 
+  // Email the admin from the submitting team (sent in the background; a mail problem never blocks the submit).
+  Assignment.findOne({ audit: audit._id, status: 'ACCEPTED' })
+    .populate({ path: 'team', populate: { path: 'teamLead', select: 'name email' } })
+    .then((assignment) => sendReportSubmittedEmail({ team: assignment?.team, audit, hospital: audit.hospital, submittedBy: req.user, submittedAt, remarks }))
+    .catch((error) => console.error(`[mail] Submission email lookup failed: ${error.message}`));
+
   return res.status(200).json({ success: true, message: 'Report submitted. It is now final and locked.', report, audit });
 };
 
@@ -292,7 +301,7 @@ const reportUpload = multer({
     const allowed = ['.pdf', '.xlsx', '.xls', '.doc', '.docx'];
     const ext = path.extname(file.originalname).toLowerCase();
     if (allowed.includes(ext)) cb(null, true);
-    else cb(new Error('Only PDF, Excel, and Word files are supported.'));
+    else cb(Object.assign(new Error('Only PDF, Excel, and Word files are supported.'), { statusCode: 400 }));
   },
   limits: { fileSize: 25 * 1024 * 1024 },
 });

@@ -1,5 +1,7 @@
 const mongoose = require('mongoose');
 
+const AUDIT_TYPES = ['Beneficiary Live Audit', 'Hospital Audit'];
+
 const statusHistorySchema = new mongoose.Schema(
   {
     status: { type: String, required: true },
@@ -42,7 +44,8 @@ const auditSchema = new mongoose.Schema(
     },
     auditType: {
       type: String,
-      enum: ['Routine', 'Surprise', 'Complaint', 'Follow-up', 'Re-audit', 'Special', 'Verification'],
+      enum: AUDIT_TYPES,
+      index: true,
     },
     reason: {
       type: String,
@@ -118,3 +121,4 @@ auditSchema.methods.addTimelineEntry = async function (action, userId, role, det
 };
 
 module.exports = mongoose.model('Audit', auditSchema);
+module.exports.AUDIT_TYPES = AUDIT_TYPES;

@@ -12,7 +12,7 @@ import { useToast } from '@/components/ui/use-toast';
 import { Bell, Building2, Loader2, Save } from 'lucide-react';
 
 const DEFAULT_GENERAL = { organizationName: 'Audit Management System', supportEmail: '', supportPhone: '' };
-const DEFAULT_NOTIFICATIONS = { assignmentAlerts: true, reassignmentAlerts: true, reportAlerts: true };
+const DEFAULT_NOTIFICATIONS = { assignmentAlerts: true, reportAlerts: true };
 
 export default function SettingsPage() {
   const { toast } = useToast();
@@ -55,7 +55,7 @@ export default function SettingsPage() {
       </CardContent></Card>
       <Card><CardHeader><CardTitle className="flex items-center gap-2 text-base"><Bell className="h-4 w-4" />Notifications</CardTitle></CardHeader><CardContent className="space-y-4">
         <p className="text-sm text-gray-500">Choose which operational events should generate system notifications for administrators.</p>
-        {[['assignmentAlerts', 'New audit assignments'], ['reassignmentAlerts', 'Reassignment requests'], ['reportAlerts', 'Submitted audit reports']].map(([key, label]) => <label key={key} className="flex items-center justify-between rounded-lg border p-3 text-sm"><span>{label}</span><input type="checkbox" className="h-4 w-4" checked={Boolean(notifications[key])} onChange={(event) => setNotifications((current) => ({ ...current, [key]: event.target.checked }))} /></label>)}
+        {[['assignmentAlerts', 'New audit assignments'], ['reportAlerts', 'Submitted audit reports']].map(([key, label]) => <label key={key} className="flex items-center justify-between rounded-lg border p-3 text-sm"><span>{label}</span><input type="checkbox" className="h-4 w-4" checked={Boolean(notifications[key])} onChange={(event) => setNotifications((current) => ({ ...current, [key]: event.target.checked }))} /></label>)}
         <Button onClick={() => save('notificationSettings', notifications)} disabled={saving === 'notificationSettings'}>{saving === 'notificationSettings' ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Save className="mr-2 h-4 w-4" />}Save notification settings</Button>
       </CardContent></Card>
     </div>

@@ -110,7 +110,7 @@ export default function LoginPage() {
           <div style={{
             fontFamily: "'Source Serif 4', serif", fontSize: 32, fontWeight: 700,
             color: 'var(--teal-deep)', letterSpacing: '-0.02em',
-          }}>AMS</div>
+          }}>AO BSSS</div>
           <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 4, letterSpacing: '0.04em' }}>
             Audit Management System
           </div>
@@ -153,7 +153,7 @@ export default function LoginPage() {
               <input ref={emailRef} type="text" id="email" value={email}
                 className="login-input"
                 onChange={e => { setEmail(e.target.value); setError(''); }}
-                placeholder="admin@hams.gov.in" required autoFocus
+                placeholder="you@example.com" required autoFocus
                 disabled={loading && !error}
                 autoComplete="email"
                 style={inputStyle()}
@@ -224,7 +224,7 @@ export default function LoginPage() {
             Quick login (dev)
           </div>
           <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
-            <button type="button" onClick={() => fillCredentials('admin@hams.gov.in', 'Admin@1234')}
+            <button type="button" onClick={() => fillCredentials('ao@bsss.gov.in', 'Admin@1234')}
               style={{ flex: 1, padding: '8px 0', fontSize: 12.5, fontWeight: 600, fontFamily: 'inherit', background: 'var(--teal-deep)', color: '#fff', border: 'none', borderRadius: 3, cursor: 'pointer', transition: 'opacity 0.1s' }}
               onMouseEnter={e => e.currentTarget.style.opacity = '0.88'}
               onMouseLeave={e => e.currentTarget.style.opacity = '1'}

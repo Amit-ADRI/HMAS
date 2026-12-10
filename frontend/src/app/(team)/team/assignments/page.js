@@ -15,7 +15,6 @@ import { ClipboardCheck, Eye, MapPin, Calendar } from 'lucide-react';
 const STATUS_TABS = [
   { label: 'New', value: 'PENDING' },
   { label: 'Accepted', value: 'ACCEPTED' },
-  { label: 'Reassignment requested', value: 'REASSIGNMENT_REQUESTED' },
 ];
 
 function AssignmentCard({ assignment }) {
@@ -31,16 +30,17 @@ function AssignmentCard({ assignment }) {
             <div className="flex items-center gap-2 mb-2">
               <span className="text-xs font-mono font-medium text-gray-500">{audit.auditNumber || '-'}</span>
               <StatusBadge status={audit.status || assignment.status} />
+              {audit.auditType && <span className="text-xs rounded border border-gray-200 px-1.5 py-0.5 text-gray-600">{audit.auditType}</span>}
             </div>
             <h3 className="font-semibold text-gray-900 mb-2">{hospital.facilityName || 'Hospital'}</h3>
             <div className="flex flex-wrap gap-3 text-xs text-gray-500">
               {hospital.district && (
                 <span className="flex items-center gap-1"><MapPin className="w-3 h-3" />{hospital.district}</span>
               )}
-              {(assignment.scheduledDate || audit.targetDate) && (
-                <span className="flex items-center gap-1">
+              {audit.targetDate && (
+                <span className="flex items-center gap-1" title="Target assigned">
                   <Calendar className="w-3 h-3" />
-                  {formatDate(assignment.scheduledDate || audit.targetDate)}
+                  Target assigned {formatDate(audit.targetDate)}
                 </span>
               )}
             </div>

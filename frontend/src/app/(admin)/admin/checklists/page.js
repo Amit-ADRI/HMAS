@@ -14,8 +14,9 @@ import { EmptyState } from '@/components/shared/EmptyState';
 import { LoadingSpinner } from '@/components/shared/LoadingSpinner';
 import { useToast } from '@/components/ui/use-toast';
 import { ClipboardList, Plus, Trash2 } from 'lucide-react';
+import { AUDIT_TYPES } from '@/lib/utils';
 
-const TYPES = ['Routine', 'Surprise', 'Complaint', 'Follow-up', 'Re-audit', 'Special', 'Verification'];
+const TYPES = AUDIT_TYPES;
 const RESPONSE_TYPES = ['COMPLIANT_CHECK', 'TEXT', 'SCORE', 'SINGLE_CHOICE'];
 const emptyQuestion = () => ({ text: '', responseType: 'COMPLIANT_CHECK', isMandatory: true, requiresRemark: false, requiresEvidence: false });
 const emptySection = () => ({ title: '', questions: [emptyQuestion()] });

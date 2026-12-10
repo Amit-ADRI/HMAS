@@ -11,12 +11,13 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Card, CardContent } from '@/components/ui/card';
-import { formatDate } from '@/lib/utils';
+import { formatDate, AUDIT_TYPES } from '@/lib/utils';
 import { Plus, Search, ChevronLeft, ChevronRight, Eye, X, Download } from 'lucide-react';
 
+// Statuses the backend actually sets, plus "overdue" (same rule as the dashboard tile).
 const STATUSES = [
-  'PLANNED','UNASSIGNED','ASSIGNED','AWAITING_ACKNOWLEDGEMENT','ACCEPTED',
-  'SCHEDULED','IN_PROGRESS','COMPLETED','SUBMITTED','ON_HOLD','CANCELLED',
+  'PLANNED','AWAITING_ACKNOWLEDGEMENT','ACCEPTED',
+  'IN_PROGRESS','COMPLETED','SUBMITTED','ON_HOLD','CANCELLED','overdue',
 ];
 const csvValue = (value) => `"${String(value ?? '').replace(/"/g, '""')}"`;
 
@@ -25,7 +26,15 @@ export default function AuditsPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
-  const [filters, setFilters] = useState({ status: '', fromDate: '', toDate: '' });
+  const [filters, setFilters] = useState({ status: '', auditType: '', fromDate: '', toDate: '' });
+  // Dashboard tiles link here with ?status=…&auditType=…; apply those once on arrival.
+  const [urlRead, setUrlRead] = useState(false);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const status = params.get('status') || ''; const auditType = params.get('auditType') || '';
+    if (status || auditType) setFilters((current) => ({ ...current, status, auditType }));
+    setUrlRead(true);
+  }, []);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
   const [total, setTotal] = useState(0);
@@ -51,16 +60,16 @@ export default function AuditsPage() {
     }
   }, [page, search, filters]);
 
-  useEffect(() => { fetchAudits(); }, [fetchAudits]);
+  useEffect(() => { if (urlRead) fetchAudits(); }, [fetchAudits, urlRead]);
 
   const clearFilters = () => {
-    setFilters({ status: '', fromDate: '', toDate: '' });
+    setFilters({ status: '', auditType: '', fromDate: '', toDate: '' });
     setSearch('');
     setPage(1);
   };
   const hasFilters = search || Object.values(filters).some(Boolean);
   const exportCsv = () => {
-    const rows = [['Audit Number', 'Hospital', 'District', 'Status', 'Team', 'Target Date'], ...audits.map((audit) => [audit.auditNumber, audit.hospital?.facilityName, audit.hospital?.district, audit.status, audit.currentAssignment?.team?.teamName, formatDate(audit.targetDate)])];
+    const rows = [['Audit Number', 'Audit Type', 'Hospital', 'District', 'Status', 'Team', 'Target Assigned'], ...audits.map((audit) => [audit.auditNumber, audit.auditType, audit.hospital?.facilityName, audit.hospital?.district, audit.status, audit.currentAssignment?.team?.teamName, formatDate(audit.targetDate)])];
     const blob = new Blob([rows.map((row) => row.map(csvValue).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
     const link = document.createElement('a'); link.href = URL.createObjectURL(blob); link.download = `ams-audits-${new Date().toISOString().slice(0, 10)}.csv`; link.click(); URL.revokeObjectURL(link.href);
   };
@@ -80,7 +89,7 @@ export default function AuditsPage() {
             <div className="relative flex-1 min-w-[200px]">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-400" />
               <Input
-                placeholder="Search audit number, hospital..."
+                placeholder="Search audit number..."
                 className="pl-9"
                 value={search}
                 onChange={(e) => { setSearch(e.target.value); setPage(1); }}
@@ -95,7 +104,19 @@ export default function AuditsPage() {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Statuses</SelectItem>
-                {STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, ' ')}</SelectItem>)}
+                {STATUSES.map((s) => <SelectItem key={s} value={s}>{s.replace(/_/g, ' ').toUpperCase()}</SelectItem>)}
+              </SelectContent>
+            </Select>
+            <Select
+              value={filters.auditType || 'all'}
+              onValueChange={(v) => { setFilters((p) => ({ ...p, auditType: v === 'all' ? '' : v })); setPage(1); }}
+            >
+              <SelectTrigger className="w-48">
+                <SelectValue placeholder="Audit type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="all">All Audit Types</SelectItem>
+                {AUDIT_TYPES.map((t) => <SelectItem key={t} value={t}>{t}</SelectItem>)}
               </SelectContent>
             </Select>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
@@ -149,10 +170,11 @@ export default function AuditsPage() {
             <TableHeader>
               <TableRow>
                 <TableHead>Audit Number</TableHead>
+                <TableHead>Type</TableHead>
                 <TableHead>Hospital</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead>Team</TableHead>
-                <TableHead>Target Date</TableHead>
+                <TableHead>Target Assigned</TableHead>
                 <TableHead className="w-20">Actions</TableHead>
               </TableRow>
             </TableHeader>
@@ -162,6 +184,7 @@ export default function AuditsPage() {
                 return (
                   <TableRow key={aId}>
                     <TableCell className="font-mono text-xs font-medium">{audit.auditNumber || aId}</TableCell>
+                    <TableCell className="text-xs">{audit.auditType || '-'}</TableCell>
                     <TableCell className="max-w-[180px] truncate text-sm">{audit.hospital?.facilityName || '-'}</TableCell>
                     <TableCell><StatusBadge status={audit.status} /></TableCell>
                     <TableCell className="text-xs">{audit.currentAssignment?.team?.teamName || '-'}</TableCell>

@@ -11,7 +11,7 @@ const BREADCRUMBS = {
   '/admin/audits': 'Audits',
   '/admin/audits/create': 'Create Audit',
   '/admin/assignments': 'Assignments',
-  '/admin/reassignments': 'Reassignment Requests',
+  '/admin/reassignments': 'Reassignments',
   '/admin/teams': 'Teams',
   '/admin/reports': 'Reports',
   '/admin/notifications': 'Notifications',
@@ -23,7 +23,7 @@ const BREADCRUMBS = {
 export function AdminTopNav() {
   const pathname = usePathname();
   const [unread, setUnread] = useState(0);
-  const title = BREADCRUMBS[pathname] || 'AMS';
+  const title = BREADCRUMBS[pathname] || 'AO BSSS';
 
   useEffect(() => {
     api.get('/v1/notifications/unread-count')

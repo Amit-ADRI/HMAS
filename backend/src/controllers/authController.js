@@ -59,7 +59,9 @@ const login = async (req, res) => {
   const refreshToken = user.generateRefreshToken();
 
   // Store refresh token
-  user.refreshTokens = user.refreshTokens || [];
+  // Drop refresh tokens older than 7 days (they have expired), then add the new one.
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  user.refreshTokens = (user.refreshTokens || []).filter((t) => new Date(t.createdAt).getTime() > weekAgo);
   user.refreshTokens.push({ token: refreshToken, createdAt: new Date() });
   // Keep max 5 refresh tokens per user
   if (user.refreshTokens.length > 5) {
