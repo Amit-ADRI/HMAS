@@ -25,7 +25,8 @@ const connectDB = async (retryCount = 0) => {
         console.log('[migration] dropped users TTL index refreshTokens.createdAt_1');
       }
     } catch (migrationError) {
-      console.error(`[migration] users TTL index drop failed: ${migrationError.message}`);
+      // A brand-new database has no users collection yet: nothing to drop.
+      if (migrationError.codeName !== 'NamespaceNotFound') console.error(`[migration] users TTL index drop failed: ${migrationError.message}`);
     }
 
     try {

@@ -6,11 +6,8 @@ const Evidence = require('../models/Evidence');
 const Audit = require('../models/Audit');
 const Finding = require('../models/Finding');
 
-// Ensure uploads directory exists
+// Folders are created on upload (below), never at import: serverless file systems are read-only.
 const uploadsDir = UPLOADS_DIR;
-if (!fs.existsSync(uploadsDir)) {
-  fs.mkdirSync(uploadsDir, { recursive: true });
-}
 
 const storage = multer.diskStorage({
   destination: (req, file, cb) => {
