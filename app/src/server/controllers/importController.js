@@ -7,6 +7,7 @@ const Hospital = require('../models/Hospital');
 const ImportBatch = require('../models/ImportBatch');
 const { generateBatchId } = require('../utils/generateId');
 const { logAction } = require('../utils/auditLogger');
+const { diffHospital, historyEntry, writeHistory } = require('../utils/hospitalHistory');
 
 // Multer setup for import files
 const importStorage = multer.diskStorage({
@@ -89,16 +90,22 @@ const mapRowToHospital = (row) => {
     pinCode: (row['PIN Code'] || row['Pin Code'] || row.pinCode || '').trim(),
     latitude: parseFloat(row['Latitude'] || row.latitude || row.lat) || undefined,
     longitude: parseFloat(row['Longitude'] || row.longitude || row.lng) || undefined,
-    riskCategory: (row.riskCategory || row.risk_category || 'MEDIUM').toUpperCase(),
+    // Only when the file has it; new hospitals get the model default, existing ones keep theirs.
+    riskCategory: (row.riskCategory || row.risk_category || '').toUpperCase() || undefined,
   };
 };
 
 // Fields an import can change. A row is UPDATED when any of them differs (beds, phone, address...).
 const IMPORT_FIELDS = ['facilityName', 'facilityType', 'district', 'hospitalType', 'totalBedStrength', 'nodalOfficerName', 'nodalOfficerNumber', 'nodalOfficerEmail', 'schemeCode', 'address', 'pinCode', 'latitude', 'longitude'];
 const norm = (v) => (v === undefined || v === null ? '' : String(v).trim());
-const hospitalChanged = (existing, data) =>
-  IMPORT_FIELDS.some((field) => norm(existing[field]) !== norm(data[field])) ||
-  (existing.specialities || []).join('|') !== (data.specialities || []).join('|');
+// Values the file actually provides. An empty cell must not wipe what the hospital already has.
+const onlyProvided = (data) => Object.fromEntries(Object.entries(data).filter(([, value]) =>
+  value !== undefined && value !== null && value !== '' && !(Array.isArray(value) && value.length === 0)));
+const hospitalChanged = (existing, data) => {
+  const given = onlyProvided(data);
+  return IMPORT_FIELDS.some((field) => field in given && norm(existing[field]) !== norm(given[field])) ||
+    ('specialities' in given && (existing.specialities || []).join('|') !== given.specialities.join('|'));
+};
 
 // Validate a hospital row
 const validateRow = (data, rowNumber) => {
@@ -229,6 +236,8 @@ const confirmImport = async (req, res) => {
 
   let added = 0, updated = 0, skipped = 0, failed = 0;
   const errorReport = [];
+  const history = []; // hospital history entries, written in one go after the loop
+  const how = `Imported from ${batch.filename} (${batchId})`;
 
   for (const row of rows) {
     const data = mapRowToHospital(row);
@@ -249,7 +258,7 @@ const confirmImport = async (req, res) => {
       const existing = await Hospital.findOne({ facilityId: data.facilityId });
 
       if (!existing) {
-        await Hospital.create({
+        const createdHospital = await Hospital.create({
           ...data,
           importBatchId: batchId,
           importedBy: req.user._id,
@@ -257,16 +266,21 @@ const confirmImport = async (req, res) => {
           source: 'IMPORT',
           isActive: true,
         });
+        history.push(historyEntry({ req, hospitalId: createdHospital._id, action: 'HOSPITAL_CREATED', how, extra: { facilityId: createdHospital.facilityId, facilityName: createdHospital.facilityName, district: createdHospital.district } }));
         added++;
       } else {
         const changed = hospitalChanged(existing, data);
 
         if (changed) {
+          const before = existing.toObject();
+          const given = onlyProvided(data);
           await Hospital.findByIdAndUpdate(existing._id, {
-            ...data,
+            ...given,
             importBatchId: batchId,
             importedAt: new Date(),
           });
+          const diff = diffHospital(before, { ...before, ...given });
+          if (diff) history.push(historyEntry({ req, hospitalId: existing._id, action: 'HOSPITAL_UPDATED', diff, how }));
           updated++;
         } else {
           skipped++;
@@ -282,6 +296,8 @@ const confirmImport = async (req, res) => {
       });
     }
   }
+
+  await writeHistory(history);
 
   batch.totalRecords = rows.length;
   batch.added = added;

@@ -4,6 +4,8 @@ const Audit = require('../models/Audit');
 const Assignment = require('../models/Assignment');
 const { hospitalsAtYearlyLimit } = require('../utils/auditRules');
 const { logAction } = require('../utils/auditLogger');
+const AuditLog = require('../models/AuditLog');
+const { HISTORY_FIELDS, diffHospital, historyEntry, writeHistory } = require('../utils/hospitalHistory');
 
 // Generate a facility ID from state and district
 const generateFacilityId = async (state, district) => {
@@ -123,7 +125,8 @@ const createHospital = async (req, res) => {
     action: 'HOSPITAL_CREATED',
     entity: 'Hospital',
     entityId: hospital._id,
-    newValue: { facilityId: hospital.facilityId, facilityName: hospital.facilityName },
+    newValue: { facilityId: hospital.facilityId, facilityName: hospital.facilityName, district: hospital.district },
+    reason: 'Added manually',
     req,
   });
 
@@ -147,16 +150,9 @@ const updateHospital = async (req, res) => {
   Object.assign(hospital, req.body);
   await hospital.save();
 
-  await logAction({
-    userId: req.user._id,
-    userRole: req.user.role,
-    action: 'HOSPITAL_UPDATED',
-    entity: 'Hospital',
-    entityId: hospital._id,
-    oldValue: { facilityName: oldValue.facilityName, district: oldValue.district },
-    newValue: { facilityName: hospital.facilityName, district: hospital.district },
-    req,
-  });
+  // Hospital history: every field that actually changed, old -> new.
+  const diff = diffHospital(oldValue, hospital.toObject());
+  if (diff) await writeHistory([historyEntry({ req, hospitalId: hospital._id, action: 'HOSPITAL_UPDATED', diff, how: 'Edited' })]);
 
   return res.status(200).json({ success: true, message: 'Hospital updated.', hospital });
 };
@@ -179,8 +175,9 @@ const deleteHospital = async (req, res) => {
     action: 'HOSPITAL_DEACTIVATED',
     entity: 'Hospital',
     entityId: hospital._id,
-    oldValue: { isActive: true },
-    newValue: { isActive: false },
+    oldValue: { isActive: 'Yes' },
+    newValue: { isActive: 'No' },
+    reason: 'Deactivated',
     req,
   });
 
@@ -244,10 +241,16 @@ const bulkOperation = async (req, res) => {
   if (operation === 'setStatus') updateField = { isActive: value === true || value === 'true' };
   if (operation === 'setRiskCategory') updateField = { riskCategory: value };
 
+  const before = await Hospital.find({ _id: { $in: hospitalIds } }).lean();
   const result = await Hospital.updateMany(
     { _id: { $in: hospitalIds } },
     { $set: updateField }
   );
+  // Hospital history: one entry per hospital that changed.
+  await writeHistory(before
+    .map((doc) => ({ doc, diff: diffHospital(doc, { ...doc, ...updateField }) }))
+    .filter(({ diff }) => diff)
+    .map(({ doc, diff }) => historyEntry({ req, hospitalId: doc._id, action: 'HOSPITAL_UPDATED', diff, how: 'Bulk action' })));
 
   await logAction({
     userId: req.user._id,
@@ -265,6 +268,106 @@ const bulkOperation = async (req, res) => {
   });
 };
 
+// GET /api/v1/hospitals/:id/history  (admin only)
+// One timeline for the hospital: changes to its details (who, when, how: edit / import / bulk action,
+// field by field) and every audit's lifecycle (created, assigned, reassigned, accepted, started,
+// submitted with result, on hold, resumed, cancelled). Newest first.
+const getHospitalHistory = async (req, res) => {
+  const { id } = req.params;
+  const hospital = await Hospital.findById(id).lean();
+  if (!hospital) return res.status(404).json({ success: false, message: 'Hospital not found.' });
+
+  const parse = (value) => { try { return value ? JSON.parse(value) : {}; } catch { return {}; } };
+  const events = [];
+
+  // 1. Details: hospital history entries.
+  const logs = await AuditLog.find({ entity: 'Hospital', entityId: hospital._id })
+    .sort({ timestamp: -1 }).limit(1000).populate('userId', 'name role').lean();
+  const DETAIL_TITLES = { HOSPITAL_CREATED: 'Hospital added', HOSPITAL_UPDATED: 'Details changed', HOSPITAL_DEACTIVATED: 'Hospital deactivated' };
+  logs.forEach((log) => {
+    const from = parse(log.oldValue);
+    const to = parse(log.newValue);
+    let changes = [];
+    if (log.action === 'HOSPITAL_CREATED') {
+      changes = ['facilityId', 'facilityName', 'district'].filter((field) => to[field]).map((field) => ({ field, label: field === 'facilityId' ? 'Facility ID' : HISTORY_FIELDS[field], to: String(to[field]) }));
+    } else {
+      changes = Object.keys(to)
+        .filter((field) => String(from[field] ?? '') !== String(to[field] ?? ''))
+        .map((field) => ({ field, label: HISTORY_FIELDS[field] || field, from: from[field] === true ? 'Yes' : from[field] === false ? 'No' : String(from[field] ?? ''), to: to[field] === true ? 'Yes' : to[field] === false ? 'No' : String(to[field] ?? '') }));
+      if (!changes.length) return; // older entries logged unchanged values
+    }
+    events.push({ at: log.timestamp, kind: 'details', action: log.action, title: DETAIL_TITLES[log.action] || 'Hospital updated', how: log.reason || null, by: log.userId?.name || null, changes });
+  });
+  // Hospitals added before history was kept still get their starting point.
+  if (!logs.some((log) => log.action === 'HOSPITAL_CREATED')) {
+    events.push({ at: hospital.createdAt, kind: 'details', action: 'HOSPITAL_CREATED', title: 'Hospital added', how: hospital.source === 'IMPORT' ? 'Imported' : hospital.source === 'MANUAL' ? 'Added manually' : null, by: null, changes: [] });
+  }
+
+  // 2. Audits: lifecycle from each audit's status history; teams from its assignments.
+  const audits = await Audit.find({ hospital: hospital._id })
+    .select('auditNumber auditType targetDate reason status statusHistory isSuspicious suspicionRemarks')
+    .populate('statusHistory.changedBy', 'name')
+    .lean();
+  const assignments = await Assignment.find({ audit: { $in: audits.map((audit) => audit._id) } })
+    .select('audit team assignedAt expectedAuditDate reassignmentHistory')
+    .populate('team', 'teamName')
+    .populate('reassignmentHistory.fromTeam', 'teamName')
+    .populate('reassignmentHistory.toTeam', 'teamName')
+    .sort({ assignedAt: 1 })
+    .lean();
+
+  audits.forEach((audit) => {
+    const mine = assignments.filter((asg) => String(asg.audit) === String(audit._id));
+    const teamAt = (when) => [...mine].reverse().find((asg) => new Date(asg.assignedAt) <= new Date(new Date(when).getTime() + 10000))?.team?.teamName || null;
+    const moves = mine.flatMap((asg) => asg.reassignmentHistory || []).sort((x, y) => new Date(x.approvedAt || x.requestedAt) - new Date(y.approvedAt || y.requestedAt));
+    let handovers = 0;
+    const base = { kind: 'audit', auditId: audit._id, auditNumber: audit.auditNumber, auditType: audit.auditType };
+
+    (audit.statusHistory || []).forEach((entry) => {
+      const at = entry.changedAt;
+      const by = entry.changedBy?.name || null;
+      const team = teamAt(at);
+      let title; let detail = entry.reason || null;
+      if (/^Migrated:/.test(entry.reason || '')) return; // data-migration housekeeping, not a real event
+      if (entry.reason === 'Resumed from hold') { events.push({ ...base, at, action: 'RESUMED', title: 'Audit resumed', detail: null, by, team }); return; }
+      switch (entry.status) {
+        case 'PLANNED': title = 'Audit created'; detail = [audit.auditType, audit.targetDate && `target ${new Date(audit.targetDate).toISOString().slice(0, 10)}`].filter(Boolean).join(' · '); break;
+        case 'AWAITING_ACKNOWLEDGEMENT': {
+          // In order: the first hand-over is the original assignment, each later one the next reassignment.
+          const move = handovers++ > 0 ? moves[handovers - 2] : null;
+          if (move) { title = `Reassigned from ${move.fromTeam?.teamName || '?'} to ${move.toTeam?.teamName || '?'}`; detail = move.reason || null; } else { const first = mine[0]?.team?.teamName || team; title = first ? `Assigned to ${first}` : 'Assigned to a team'; }
+          break;
+        }
+        case 'ACCEPTED': title = team ? `Accepted by ${team}` : 'Accepted by the team'; break;
+        case 'SCHEDULED': title = 'Visit scheduled'; break;
+        case 'IN_PROGRESS': title = 'Audit started'; break;
+        case 'COMPLETED': title = 'Audit completed'; break;
+        case 'SUBMITTED': title = `Report submitted${audit.isSuspicious === true ? ' — Suspicious' : audit.isSuspicious === false ? ' — Genuine' : ''}`; detail = audit.isSuspicious ? audit.suspicionRemarks || null : null; break;
+        case 'ON_HOLD': title = 'Put on hold'; break;
+        case 'APPROVED': title = 'Report approved'; break; // earlier review workflow
+        case 'CLOSED': title = 'Audit closed'; break; // earlier review workflow
+        case 'CANCELLED': title = 'Audit cancelled'; break;
+        default: title = entry.status.charAt(0) + entry.status.slice(1).toLowerCase().replace(/_/g, ' ');
+      }
+      events.push({ ...base, at, action: entry.status, title, detail, by, team });
+    });
+  });
+
+  events.sort((a, b) => new Date(b.at) - new Date(a.at));
+  const audited = audits.filter((audit) => audit.status === 'SUBMITTED');
+  return res.status(200).json({
+    success: true,
+    summary: {
+      totalAudits: audits.length,
+      submitted: audited.length,
+      suspicious: audited.filter((audit) => audit.isSuspicious).length,
+      cancelled: audits.filter((audit) => audit.status === 'CANCELLED').length,
+      detailChanges: events.filter((event) => event.kind === 'details' && event.action === 'HOSPITAL_UPDATED').length,
+    },
+    events,
+  });
+};
+
 module.exports = {
   getHospitals,
   getHospital,
@@ -272,5 +375,6 @@ module.exports = {
   updateHospital,
   deleteHospital,
   getHospitalAuditHistory,
+  getHospitalHistory,
   bulkOperation,
 };

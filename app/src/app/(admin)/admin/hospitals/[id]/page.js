@@ -12,7 +12,8 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { formatDate, formatDateTime } from '@/lib/utils';
-import { ArrowLeft, Plus, Building2, ClipboardList, FileText, Activity } from 'lucide-react';
+import { ArrowLeft, Plus, Building2, ClipboardList, FileText, History } from 'lucide-react';
+import { HospitalHistory } from '@/components/hospitals/HospitalHistory';
 
 function InfoRow({ label, value }) {
   return (
@@ -81,7 +82,7 @@ export default function HospitalDetailPage() {
           <TabsTrigger value="overview"><Building2 className="w-4 h-4 mr-2" />Overview</TabsTrigger>
           <TabsTrigger value="audits"><ClipboardList className="w-4 h-4 mr-2" />Audits ({auditTotal})</TabsTrigger>
           <TabsTrigger value="documents"><FileText className="w-4 h-4 mr-2" />Documents</TabsTrigger>
-          <TabsTrigger value="activity"><Activity className="w-4 h-4 mr-2" />Activity</TabsTrigger>
+          <TabsTrigger value="history"><History className="w-4 h-4 mr-2" />History</TabsTrigger>
         </TabsList>
 
         <TabsContent value="overview">
@@ -176,8 +177,8 @@ export default function HospitalDetailPage() {
           <EmptyState title="No documents" description="Documents uploaded during audits will appear here" />
         </TabsContent>
 
-        <TabsContent value="activity">
-          <EmptyState title="No activity" description="Activity log for this hospital will appear here" />
+        <TabsContent value="history">
+          <HospitalHistory hospitalId={id} />
         </TabsContent>
       </Tabs>
     </div>
