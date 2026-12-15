@@ -46,5 +46,5 @@ const TEAM_TITLES = titleRules([
 
 // First matching rule wins, so fixed paths (e.g. /admin/audits/create) are listed before /:id.
 const findTitle = (rules, pathname) => (rules.find(([re]) => re.test(pathname)) || [])[1];
-export const adminTitle = (pathname) => findTitle(ADMIN_TITLES, pathname) || 'AO BSSS';
-export const teamTitle = (pathname) => findTitle(TEAM_TITLES, pathname) || 'AO BSSS';
+export const adminTitle = (pathname) => findTitle(ADMIN_TITLES, pathname) || 'AMS';
+export const teamTitle = (pathname) => findTitle(TEAM_TITLES, pathname) || 'AMS';

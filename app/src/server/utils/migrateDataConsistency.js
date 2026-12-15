@@ -40,10 +40,10 @@ const migrateDataConsistency = async () => {
     { $set: { value: AUDIT_TYPES } }
   );
 
-  // The organisation is AO BSSS (only replaces the old default; a name the admin typed is kept).
+  // The app is shown as AMS (only replaces earlier defaults; a name the admin typed is kept).
   await Setting.collection.updateOne(
-    { key: 'generalSettings', 'value.organizationName': 'Audit Management System' },
-    { $set: { 'value.organizationName': 'AO BSSS' } }
+    { key: 'generalSettings', 'value.organizationName': { $in: ['Audit Management System', 'AO BSSS'] } },
+    { $set: { 'value.organizationName': 'AMS' } }
   );
 
   // The administrator is shown as "AO BSSS" everywhere (orders, emails, activity).

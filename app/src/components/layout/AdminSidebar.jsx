@@ -46,7 +46,7 @@ export function AdminSidebar() {
   return (
     <aside className={`rail ${open ? 'open' : ''}`}>
       <div className="rail-brand">
-        AO BSSS
+        AMS
         <span>Audit Management System</span>
       </div>
 

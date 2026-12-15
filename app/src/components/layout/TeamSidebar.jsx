@@ -24,7 +24,7 @@ export function TeamSidebar() {
   return (
     <aside className={`rail ${open ? 'open' : ''}`}>
       <div className="rail-brand">
-        AO BSSS
+        AMS
         <span>Team Lead Portal</span>
       </div>
       <nav className="rail-nav">

@@ -118,7 +118,7 @@ export default function LoginPage() {
           <div style={{
             fontFamily: "'Source Serif 4', serif", fontSize: 32, fontWeight: 700,
             color: 'var(--teal-deep)', letterSpacing: '-0.02em',
-          }}>AO BSSS</div>
+          }}>AMS</div>
           <div style={{ fontSize: 12.5, color: 'var(--ink-soft)', marginTop: 4, letterSpacing: '0.04em' }}>
             Audit Management System
           </div>
@@ -237,7 +237,7 @@ export default function LoginPage() {
             onMouseEnter={e => e.currentTarget.style.opacity = '0.88'}
             onMouseLeave={e => e.currentTarget.style.opacity = '1'}
           >
-            Admin (AO BSSS)
+            Admin
           </button>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: 6, marginBottom: 8 }}>
             {QUICK_LEADS.map(([label, email]) => (

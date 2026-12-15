@@ -3,7 +3,7 @@ import { AuthProvider } from '@/context/AuthContext';
 import { Toaster } from '@/components/ui/toaster';
 
 export const metadata = {
-  title: 'AO BSSS - Audit Management System',
+  title: 'AMS - Audit Management System',
   description: 'Audit Management System',
 };
 

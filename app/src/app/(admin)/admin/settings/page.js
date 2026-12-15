@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useToast } from '@/components/ui/use-toast';
 import { Bell, Building2, Loader2, Save } from 'lucide-react';
 
-const DEFAULT_GENERAL = { organizationName: 'AO BSSS', supportEmail: '', supportPhone: '' };
+const DEFAULT_GENERAL = { organizationName: 'AMS', supportEmail: '', supportPhone: '' };
 const DEFAULT_NOTIFICATIONS = { assignmentAlerts: true, reportAlerts: true };
 
 export default function SettingsPage() {
