@@ -171,7 +171,8 @@ export default function AuditDetailPage() {
                 <InfoRow label="Target Assigned" value={formatDate(audit.targetDate)} />
                 <InfoRow label="Reason" value={audit.reason} />
                 <InfoRow label="Instructions" value={audit.instructions} />
-                <InfoRow label="Created By" value={audit.createdBy?.name} />
+                <InfoRow label="Created By" value={audit.createdBy?.name || (audit.source === 'API' ? 'External API' : undefined)} />
+                {audit.source === 'API' && <InfoRow label="Source" value={audit.externalRef ? `Received via API · ref ${audit.externalRef}` : 'Received via API'} />}
                 <InfoRow label="Created At" value={formatDateTime(audit.createdAt)} />
               </CardContent>
             </Card>

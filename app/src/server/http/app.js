@@ -20,6 +20,7 @@ const MOUNTS = [
   ['/api/v1/imports', require('../routes/importRoutes')],
   ['/api/v1/dashboard', require('../routes/dashboardRoutes')],
   ['/api/v1/audit-logs', require('../routes/auditLogRoutes')],
+  ['/api/v1/intake', require('../routes/intakeRoutes')],
 ];
 
 const json = (status, body) => new Response(JSON.stringify(body), {

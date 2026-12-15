@@ -17,6 +17,7 @@ import { Bell, CheckCheck, Circle } from 'lucide-react';
 const notificationLink = (n) => {
   const auditNumber = String(n.message || '').match(/AUD\/[A-Z0-9/]+/)?.[0];
   if (n.relatedEntity === 'AuditReport') return auditNumber ? `/admin/reports?search=${encodeURIComponent(auditNumber)}` : '/admin/reports';
+  if (n.relatedEntity === 'Audit' && n.relatedEntityId) return `/admin/audits/${n.relatedEntityId}`;
   if (auditNumber) return `/admin/audits?search=${encodeURIComponent(auditNumber)}`;
   return null;
 };

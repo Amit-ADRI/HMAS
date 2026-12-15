@@ -184,7 +184,7 @@ export default function AuditsPage() {
                 const aId = audit._id || audit.id;
                 return (
                   <TableRow key={aId}>
-                    <TableCell className="font-mono text-xs font-medium whitespace-nowrap">{audit.auditNumber || aId}</TableCell>
+                    <TableCell className="font-mono text-xs font-medium whitespace-nowrap">{audit.auditNumber || aId}{audit.source === 'API' && <span className="ml-1.5 rounded bg-blue-50 px-1.5 py-0.5 font-sans text-[10px] font-semibold text-blue-700" title="Received via the intake API">API</span>}</TableCell>
                     <TableCell className="text-sm whitespace-nowrap">{audit.auditType || '-'}</TableCell>
                     <TableCell className="max-w-[220px] truncate text-sm" title={audit.hospital?.facilityName}>{audit.hospital?.facilityName || '-'}</TableCell>
                     <TableCell><StatusBadge status={audit.status} /></TableCell>

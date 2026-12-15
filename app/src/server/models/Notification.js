@@ -23,6 +23,7 @@ const notificationSchema = new mongoose.Schema(
         'AUDIT_CANCELLED',
         'AUDIT_COMPLETED',
         'ACKNOWLEDGEMENT_OVERDUE',
+        'AUDIT_RECEIVED',
         'GENERAL',
       ],
     },

@@ -158,7 +158,7 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
             ['Reason', audit.reason || row.reason],
             ['Instructions', audit.instructions],
             ['Created', formatDateTime(row.createdAt)],
-            ['Created by', audit.createdBy?.name],
+            ['Created by', audit.createdBy?.name || (audit.source === 'API' ? 'External API' : undefined)],
             ['Target assigned', formatDate(row.targetDate)],
             ['Batch', row.auditBatchId],
           ]} />

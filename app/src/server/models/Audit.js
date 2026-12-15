@@ -88,7 +88,19 @@ const auditSchema = new mongoose.Schema(
     createdBy: {
       type: mongoose.Schema.Types.ObjectId,
       ref: 'User',
-      required: true,
+      // Audits received through the intake API have no user behind them.
+      required: function requiredUnlessApi() { return this.source !== 'API'; },
+    },
+    // Where the audit came from: created in the app, or received through the intake API.
+    source: {
+      type: String,
+      enum: ['MANUAL', 'API'],
+      default: 'MANUAL',
+    },
+    // The sender's own reference for an API audit; sending the same one again returns the same audit.
+    externalRef: {
+      type: String,
+      trim: true,
     },
     statusHistory: {
       type: [statusHistorySchema],
@@ -103,6 +115,9 @@ const auditSchema = new mongoose.Schema(
     timestamps: true,
   }
 );
+
+// One audit per sender reference (only audits that carry one).
+auditSchema.index({ externalRef: 1 }, { unique: true, partialFilterExpression: { externalRef: { $type: 'string' } } });
 
 // Method to add a timeline entry
 auditSchema.methods.addTimelineEntry = async function (action, userId, role, details) {

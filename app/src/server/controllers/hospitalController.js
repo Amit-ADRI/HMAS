@@ -296,11 +296,11 @@ const getHospitalHistory = async (req, res) => {
         .map((field) => ({ field, label: HISTORY_FIELDS[field] || field, from: from[field] === true ? 'Yes' : from[field] === false ? 'No' : String(from[field] ?? ''), to: to[field] === true ? 'Yes' : to[field] === false ? 'No' : String(to[field] ?? '') }));
       if (!changes.length) return; // older entries logged unchanged values
     }
-    events.push({ at: log.timestamp, kind: 'details', action: log.action, title: DETAIL_TITLES[log.action] || 'Hospital updated', how: log.reason || null, by: log.userId?.name || null, changes });
+    events.push({ at: log.timestamp, kind: 'details', action: log.action, title: DETAIL_TITLES[log.action] || 'Hospital updated', how: log.reason || null, by: log.userId?.name || (log.userRole === 'SYSTEM' ? 'External API' : null), changes });
   });
   // Hospitals added before history was kept still get their starting point.
   if (!logs.some((log) => log.action === 'HOSPITAL_CREATED')) {
-    events.push({ at: hospital.createdAt, kind: 'details', action: 'HOSPITAL_CREATED', title: 'Hospital added', how: hospital.source === 'IMPORT' ? 'Imported' : hospital.source === 'MANUAL' ? 'Added manually' : null, by: null, changes: [] });
+    events.push({ at: hospital.createdAt, kind: 'details', action: 'HOSPITAL_CREATED', title: 'Hospital added', how: hospital.source === 'IMPORT' ? 'Imported' : hospital.source === 'MANUAL' ? 'Added manually' : hospital.source === 'API' ? 'Received via API' : null, by: null, changes: [] });
   }
 
   // 2. Audits: lifecycle from each audit's status history; teams from its assignments.
@@ -325,13 +325,14 @@ const getHospitalHistory = async (req, res) => {
 
     (audit.statusHistory || []).forEach((entry) => {
       const at = entry.changedAt;
-      const by = entry.changedBy?.name || null;
+      const viaApi = entry.reason === 'Received via API';
+      const by = entry.changedBy?.name || (viaApi ? 'External API' : null);
       const team = teamAt(at);
       let title; let detail = entry.reason || null;
       if (/^Migrated:/.test(entry.reason || '')) return; // data-migration housekeeping, not a real event
       if (entry.reason === 'Resumed from hold') { events.push({ ...base, at, action: 'RESUMED', title: 'Audit resumed', detail: null, by, team }); return; }
       switch (entry.status) {
-        case 'PLANNED': title = 'Audit created'; detail = [audit.auditType, audit.targetDate && `target ${new Date(audit.targetDate).toISOString().slice(0, 10)}`].filter(Boolean).join(' · '); break;
+        case 'PLANNED': title = viaApi ? 'Audit received via API' : 'Audit created'; detail = [audit.auditType, audit.targetDate && `target ${new Date(audit.targetDate).toISOString().slice(0, 10)}`].filter(Boolean).join(' · '); break;
         case 'AWAITING_ACKNOWLEDGEMENT': {
           // In order: the first hand-over is the original assignment, each later one the next reassignment.
           const move = handovers++ > 0 ? moves[handovers - 2] : null;
@@ -377,4 +378,5 @@ module.exports = {
   getHospitalAuditHistory,
   getHospitalHistory,
   bulkOperation,
+  generateFacilityId,
 };
