@@ -135,7 +135,8 @@ const getAuditBatches = async (req, res) => {
 const getAudit = async (req, res) => {
   const audit = await Audit.findById(req.params.id)
     .populate('hospital')
-    .populate('createdBy', 'name email role');
+    .populate('createdBy', 'name email role')
+    .populate('showCause.sentBy', 'name');
 
   if (!audit) {
     return res.status(404).json({ success: false, message: 'Audit not found.' });

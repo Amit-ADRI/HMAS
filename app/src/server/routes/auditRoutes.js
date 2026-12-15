@@ -22,6 +22,7 @@ const {
   deleteEvidence,
 } = require('../controllers/evidenceController');
 const { protect, authorize } = require('../middleware/auth');
+const { sendToShowCause } = require('../controllers/showCauseController');
 const { authorizeAuditAccess } = require('../middleware/auditAccess');
 
 router.use(protect);
@@ -37,6 +38,7 @@ router.put('/:id', authorize('ADMIN'), updateAudit);
 router.post('/:id/cancel', authorize('ADMIN'), cancelAudit);
 router.post('/:id/hold', authorize('ADMIN'), holdAudit);
 router.post('/:id/resume', authorize('ADMIN'), resumeAudit);
+router.post('/:id/show-cause', authorize('ADMIN'), sendToShowCause);
 router.get('/:id/timeline', authorizeAuditAccess, getAuditTimeline);
 
 // Findings (nested under audits)

@@ -305,8 +305,9 @@ const getHospitalHistory = async (req, res) => {
 
   // 2. Audits: lifecycle from each audit's status history; teams from its assignments.
   const audits = await Audit.find({ hospital: hospital._id })
-    .select('auditNumber auditType targetDate reason status statusHistory isSuspicious suspicionRemarks')
+    .select('auditNumber auditType targetDate reason status statusHistory isSuspicious suspicionRemarks showCause')
     .populate('statusHistory.changedBy', 'name')
+    .populate('showCause.sentBy', 'name')
     .lean();
   const assignments = await Assignment.find({ audit: { $in: audits.map((audit) => audit._id) } })
     .select('audit team assignedAt expectedAuditDate reassignmentHistory')
@@ -352,6 +353,10 @@ const getHospitalHistory = async (req, res) => {
       }
       events.push({ ...base, at, action: entry.status, title, detail, by, team });
     });
+    if (audit.showCause?.recordId) {
+      const sc = audit.showCause;
+      events.push({ ...base, at: sc.sentAt, action: 'SENT_TO_SHOW_CAUSE', title: `Sent to Show Cause — letter ${sc.letterNumber}`, detail: sc.replyDueBy ? `Reply due ${sc.replyDueBy}` : null, by: sc.sentBy?.name || null, team: null });
+    }
   });
 
   events.sort((a, b) => new Date(b.at) - new Date(a.at));

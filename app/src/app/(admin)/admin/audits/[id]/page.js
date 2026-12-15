@@ -12,9 +12,11 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import { useToast } from '@/components/ui/use-toast';
 import { formatDate, formatDateTime } from '@/lib/utils';
-import { ArrowLeft, Building2, UserCheck, List, FileText, Clock, Activity, Download, PauseCircle, PlayCircle, XCircle } from 'lucide-react';
+import { ArrowLeft, Building2, UserCheck, List, FileText, Clock, Activity, Download, PauseCircle, PlayCircle, XCircle, Send } from 'lucide-react';
 
 // Same rules as the server (auditController hold/resume/cancel).
 const HOLDABLE = ['PLANNED', 'UNASSIGNED', 'ASSIGNED', 'AWAITING_ACKNOWLEDGEMENT', 'ACCEPTED', 'SCHEDULED'];
@@ -22,6 +24,18 @@ const NON_CANCELLABLE = ['CANCELLED', 'SUBMITTED'];
 const ACTIONS = {
   hold: { title: 'Put audit on hold', verb: 'Put on hold', busy: 'Putting on hold…', minReason: 1, help: 'The team cannot accept or start the audit until it is resumed.' },
   cancel: { title: 'Cancel audit', verb: 'Cancel audit', busy: 'Cancelling…', minReason: 10, help: 'This cannot be undone. The team is notified and the audit no longer counts toward the hospital\'s yearly limit.' },
+};
+
+// Same rules as the server (showCauseController): submitted Hospital Audits, sent once.
+const canSendShowCause = (audit) => audit.auditType === 'Hospital Audit' && audit.status === 'SUBMITTED' && !audit.showCause?.recordId;
+const todayIst = () => new Date().toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' });
+const submittedDay = (audit) => {
+  const entry = [...(audit.statusHistory || [])].reverse().find((item) => item.status === 'SUBMITTED');
+  return entry?.changedAt ? new Date(entry.changedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Kolkata' }) : todayIst();
+};
+const defaultRemarks = (audit) => {
+  const verdict = audit.isSuspicious === true ? 'Suspicious' : audit.isSuspicious === false ? 'Genuine' : 'Assessment not recorded';
+  return [`AMS audit ${audit.auditNumber}: ${verdict}.`, audit.suspicionRemarks].filter(Boolean).join(' ');
 };
 
 function InfoRow({ label, value }) {
@@ -46,6 +60,8 @@ export default function AuditDetailPage() {
   const [action, setAction] = useState(null); // 'hold' | 'cancel'
   const [reason, setReason] = useState('');
   const [acting, setActing] = useState(false);
+  const [scForm, setScForm] = useState(null); // Send to Show Cause form; null when closed
+  const [scSending, setScSending] = useState(false);
   const { toast } = useToast();
   const downloadEvidence = async (item) => {
     try {
@@ -105,6 +121,22 @@ export default function AuditDetailPage() {
     runAction(action, { reason: reason.trim() });
   };
 
+  const openShowCause = () => setScForm({ letterNumber: '', letterDate: todayIst(), replyDueDays: '7', complaintDate: submittedDay(audit), remarks: defaultRemarks(audit) });
+  const sendShowCause = async () => {
+    if (!scForm.letterNumber.trim()) { toast({ title: 'Enter the letter number', variant: 'destructive' }); return; }
+    setScSending(true);
+    try {
+      const res = await api.post(`/v1/audits/${id}/show-cause`, { ...scForm, letterNumber: scForm.letterNumber.trim(), replyDueDays: Number(scForm.replyDueDays) });
+      toast({ title: res?.message || 'Sent to Show Cause' });
+      setScForm(null);
+      await fetchData();
+    } catch (err) {
+      toast({ title: 'Could not send to Show Cause', description: err.message, variant: 'destructive' });
+    } finally {
+      setScSending(false);
+    }
+  };
+
   if (loading) return <LoadingSpinner fullPage />;
   if (error) return <div className="bg-red-50 border border-red-200 rounded-lg p-6 text-red-700">{error}</div>;
   if (!audit) return <EmptyState title="Audit not found" />;
@@ -140,6 +172,9 @@ export default function AuditDetailPage() {
               <Button size="sm"><UserCheck className="w-4 h-4 mr-2" />Assign Team</Button>
             </Link>
           )}
+          {canSendShowCause(audit) && (
+            <Button size="sm" onClick={openShowCause}><Send className="w-4 h-4 mr-2" />Send to Show Cause</Button>
+          )}
           {audit.status === 'ON_HOLD' && (
             <Button size="sm" onClick={() => runAction('resume')} disabled={acting}><PlayCircle className="w-4 h-4 mr-2" />{acting ? 'Resuming…' : 'Resume'}</Button>
           )}
@@ -151,6 +186,14 @@ export default function AuditDetailPage() {
           )}
         </div>
       </div>
+
+      {audit.showCause?.recordId && (
+        <div className="mb-6 rounded-lg border border-blue-200 bg-blue-50 p-4 text-sm text-blue-900">
+          <p className="font-semibold">Sent to Show Cause</p>
+          <p className="mt-1">Letter <strong>{audit.showCause.letterNumber}</strong> dated {formatDate(audit.showCause.letterDate)} · reply due {audit.showCause.replyDueBy ? formatDate(audit.showCause.replyDueBy) : `in ${audit.showCause.replyDueDays} days`} · sent {formatDateTime(audit.showCause.sentAt)}{audit.showCause.sentBy?.name ? ` by ${audit.showCause.sentBy.name}` : ''}</p>
+          <p className="mt-0.5 text-xs text-blue-700">Show Cause record ID: {audit.showCause.recordId}</p>
+        </div>
+      )}
 
       <Tabs defaultValue="details">
         <TabsList className="mb-6">
@@ -357,6 +400,34 @@ export default function AuditDetailPage() {
           <DialogFooter>
             <Button variant="outline" onClick={closeAction}>Back</Button>
             <Button variant={action === 'cancel' ? 'destructive' : 'default'} onClick={confirmAction} disabled={acting}>{acting ? ACTIONS[action]?.busy : ACTIONS[action]?.verb}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={!!scForm} onOpenChange={(open) => !open && !scSending && setScForm(null)}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader><DialogTitle>Send to Show Cause</DialogTitle></DialogHeader>
+          {scForm && (
+            <div className="space-y-3">
+              <p className="text-sm text-gray-600"><strong>{audit.hospital?.facilityName}</strong> ({audit.hospital?.facilityId}, {audit.hospital?.district}) will be sent to the Show Cause application as a new case from <strong>AMS audit {audit.auditNumber}</strong>. This can be done once per audit.</p>
+              <div>
+                <Label htmlFor="sc-letter">Letter number *</Label>
+                <Input id="sc-letter" value={scForm.letterNumber} onChange={(e) => setScForm({ ...scForm, letterNumber: e.target.value })} placeholder="e.g. SHA/SC/2026/1003" autoFocus />
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                <div><Label htmlFor="sc-date">Letter date</Label><Input id="sc-date" type="date" value={scForm.letterDate} onChange={(e) => setScForm({ ...scForm, letterDate: e.target.value })} /></div>
+                <div><Label htmlFor="sc-days">Reply due (days)</Label><Input id="sc-days" type="number" min="1" max="90" value={scForm.replyDueDays} onChange={(e) => setScForm({ ...scForm, replyDueDays: e.target.value })} /></div>
+                <div><Label htmlFor="sc-cdate">Complaint date</Label><Input id="sc-cdate" type="date" value={scForm.complaintDate} onChange={(e) => setScForm({ ...scForm, complaintDate: e.target.value })} /></div>
+              </div>
+              <div>
+                <Label htmlFor="sc-remarks">Remarks</Label>
+                <Textarea id="sc-remarks" rows={4} maxLength={2000} value={scForm.remarks} onChange={(e) => setScForm({ ...scForm, remarks: e.target.value })} />
+              </div>
+              <p className="text-xs text-gray-500">Complaint source is sent as “AMS audit”.</p>
+            </div>
+          )}
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setScForm(null)} disabled={scSending}>Back</Button>
+            <Button onClick={sendShowCause} disabled={scSending}><Send className="w-4 h-4 mr-2" />{scSending ? 'Sending…' : 'Send'}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

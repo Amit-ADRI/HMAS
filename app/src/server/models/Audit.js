@@ -102,6 +102,21 @@ const auditSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
+    // Hospital audits an admin forwarded to the Show Cause application after submission.
+    showCause: {
+      recordId: { type: String },
+      letterNumber: { type: String },
+      letterDate: { type: String },
+      replyDueDays: { type: Number },
+      replyDueBy: { type: String },
+      stage: { type: String },
+      complaintDate: { type: String },
+      remarks: { type: String },
+      sentAt: { type: Date },
+      sentBy: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
+      // Set while a send is in flight so a double click cannot open two cases.
+      sendingAt: { type: Date },
+    },
     statusHistory: {
       type: [statusHistorySchema],
       default: [],
