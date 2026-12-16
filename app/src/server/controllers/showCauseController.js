@@ -1,4 +1,4 @@
-// Forward a submitted Hospital Audit to the Show Cause application, which opens a show-cause case
+// Forward a submitted audit (either type) to the Show Cause application, which opens a show-cause case
 // for the hospital. The call is made from the server so the API key never reaches a browser.
 const mongoose = require('mongoose');
 const Audit = require('../models/Audit');
@@ -10,9 +10,8 @@ const COMPLAINT_SOURCE_OTHER = 'AMS audit';
 const SENDING_LOCK_MS = 60 * 1000;
 const TIMEOUT_MS = 20 * 1000;
 
-// Rules for whether an audit can be sent; the audit page uses the same rules.
+// Any submitted audit, once. The audit page and Reports panel use the same rules (components/audits/ShowCause.jsx).
 const showCauseBlocker = (audit) => {
-  if (audit.auditType !== 'Hospital Audit') return 'Only Hospital Audits can be sent to Show Cause.';
   if (audit.status !== 'SUBMITTED') return 'The audit report must be submitted first.';
   if (audit.showCause?.recordId) return `Already sent to Show Cause (letter ${audit.showCause.letterNumber}).`;
   return null;

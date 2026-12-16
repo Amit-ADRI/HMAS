@@ -4,6 +4,7 @@ import Link from 'next/link';
 import { api } from '@/lib/api';
 import { formatDate, formatDateTime } from '@/lib/utils';
 import { Button } from '@/components/ui/button';
+import { ShowCauseButton, ShowCauseDialog, ShowCauseSummary, canSendShowCause } from '@/components/audits/ShowCause';
 import { ChevronLeft, ChevronRight, Download, ExternalLink, FileArchive, FileText, Loader2, X } from 'lucide-react';
 
 const humanize = (value) => String(value || '').replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
@@ -32,35 +33,41 @@ async function saveDownload(path, filename) {
  * Side panel showing everything known about one submitted report.
  * `row` is the explorer row (rendered instantly); full detail loads in the background.
  */
-export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
+export function ReportDetailDrawer({ row, onClose, onPrev, onNext, onChanged }) {
   const auditId = row?._id;
   const [detail, setDetail] = useState(null);
   const [timeline, setTimeline] = useState([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState('');
+  const [showCauseOpen, setShowCauseOpen] = useState(false);
+  const [reload, setReload] = useState(0);
 
   useEffect(() => {
     if (!auditId) return undefined;
     let cancelled = false;
-    setLoading(true); setError(''); setDetail(null); setTimeline([]);
+    setLoading(true); setError(''); setTimeline([]);
     Promise.all([api.get(`/v1/audits/${auditId}`), api.get(`/v1/audits/${auditId}/timeline`).catch(() => ({ timeline: [] }))])
       .then(([auditRes, timelineRes]) => { if (!cancelled) { setDetail(auditRes); setTimeline(timelineRes.timeline || []); } })
       .catch((err) => { if (!cancelled) setError(err.message); })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [auditId]);
+  }, [auditId, reload]);
+  // A different report: forget the previous one's details.
+  useEffect(() => { setDetail(null); setShowCauseOpen(false); }, [auditId]);
 
   useEffect(() => {
     if (!row) return undefined;
     const onKey = (event) => {
+      // Leave keys alone while the Show Cause form is open or the user is typing.
+      if (showCauseOpen || event.target.closest?.('input, textarea, select, [contenteditable]')) return;
       if (event.key === 'Escape') onClose();
       if (event.key === 'ArrowDown' || event.key === 'j') { event.preventDefault(); onNext?.(); }
       if (event.key === 'ArrowUp' || event.key === 'k') { event.preventDefault(); onPrev?.(); }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [row, onClose, onNext, onPrev]);
+  }, [row, onClose, onNext, onPrev, showCauseOpen]);
 
   if (!row) return null;
 
@@ -71,6 +78,7 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
   const startedEvent = [...timeline].reverse().find((event) => event.action === 'AUDIT_STARTED');
   const startedAt = startedEvent?.details?.startedAt || startedEvent?.timestamp || row.startedAt;
   const report = detail?.report;
+  const auditForShowCause = detail?.audit ? { ...detail.audit, auditNumber: detail.audit.auditNumber || row.auditNumber } : null;
   const evidence = detail?.evidence || [];
   const safeNumber = String(row.auditNumber || 'audit').replace(/[^a-z0-9-_]/gi, '_');
 
@@ -100,6 +108,7 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
           </div>
         </div>
         <div className="rx-actions">
+          {canSendShowCause(auditForShowCause) && <ShowCauseButton onClick={() => setShowCauseOpen(true)} />}
           <Link href={`/admin/audits/${row._id}`}><Button size="sm" variant="outline"><ExternalLink className="mr-2 h-3.5 w-3.5" />Full audit</Button></Link>
           <Button size="sm" variant="outline" disabled={busy === 'pdf'} onClick={() => download('pdf', `/v1/reports/${row._id}/pdf`, `${safeNumber}.pdf`)}>
             {busy === 'pdf' ? <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" /> : <FileText className="mr-2 h-3.5 w-3.5" />}PDF summary
@@ -135,6 +144,19 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
             ]} />
           </div>
         </section>
+
+        {detail?.audit && (
+          <section className="rx-section">
+            <h3>Show Cause</h3>
+            {audit.showCause?.recordId ? (
+              <div style={{ padding: '10px 12px', borderRadius: 3, background: '#e6eef8', color: '#1e3a5f', fontSize: 13 }}>
+                <strong>Sent to Show Cause</strong>
+                <p style={{ margin: '4px 0 0' }}><ShowCauseSummary showCause={audit.showCause} /></p>
+                <p style={{ margin: '2px 0 0', fontSize: 12, opacity: 0.8 }}>Show Cause record ID: {audit.showCause.recordId}</p>
+              </div>
+            ) : <p style={{ fontSize: 13, color: 'var(--ink-soft)', margin: 0 }}>Not sent to Show Cause.</p>}
+          </section>
+        )}
 
         <section className="rx-section">
           <h3>Hospital</h3>
@@ -195,5 +217,6 @@ export function ReportDetailDrawer({ row, onClose, onPrev, onNext }) {
         </section>
       </div>
     </aside>
+    <ShowCauseDialog audit={auditForShowCause} open={showCauseOpen} onClose={() => setShowCauseOpen(false)} onSent={() => { setReload((n) => n + 1); onChanged?.(); }} aboveDrawer />
   </>;
 }

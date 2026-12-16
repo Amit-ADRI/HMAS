@@ -102,7 +102,7 @@ const auditSchema = new mongoose.Schema(
       type: String,
       trim: true,
     },
-    // Hospital audits an admin forwarded to the Show Cause application after submission.
+    // Submitted audits an admin forwarded to the Show Cause application.
     showCause: {
       recordId: { type: String },
       letterNumber: { type: String },
